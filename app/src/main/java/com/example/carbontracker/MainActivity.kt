@@ -6,17 +6,24 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -37,11 +44,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carbontracker.ui.theme.CarbonTrackerTheme
@@ -70,6 +79,16 @@ private enum class HomeTab(val label: String, val icon: Int) {
 
 private const val SAMPLE_FOOTPRINT_KG = 26
 
+private data class LeaderboardEntry(val name: String, val footprintKg: Int)
+
+private val sampleLeaderboard = listOf(
+    LeaderboardEntry("Jeff M.", 18),
+    LeaderboardEntry("Maya R.", 22),
+    LeaderboardEntry("You", SAMPLE_FOOTPRINT_KG),
+    LeaderboardEntry("Sam T.", 27),
+    LeaderboardEntry("Ari L.", 30)
+).sortedBy { it.footprintKg }
+
 @Composable
 private fun HomeScreen() {
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.Home) }
@@ -81,19 +100,108 @@ private fun HomeScreen() {
             HomeBottomBar(selectedTab = selectedTab, onTabSelected = { selectedTab = it })
         }
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .padding(innerPadding)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+        BoxWithConstraints(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
+            // Distribute surplus height across the card, buttons, and rows.
+            val extraHeight = (maxHeight - 630.dp).coerceAtLeast(0.dp) /
+                (sampleLeaderboard.size + 5)
+
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            ) {
+                HomeHeader()
+                FootprintSection(
+                    footprintKg = SAMPLE_FOOTPRINT_KG,
+                    extraHeight = extraHeight,
+                    onScanFood = {},
+                    onLogTrip = {},
+                    modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp)
+                )
+                FriendsLeaderboard(
+                    extraHeight = extraHeight,
+                    onJeffClick = {},
+                    onViewAllClick = {},
+                    modifier = Modifier.padding(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FriendsLeaderboard(
+    extraHeight: Dp,
+    onJeffClick: () -> Unit,
+    onViewAllClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val green = Color(0xFF17654F)
+    val darkGreen = Color(0xFF142822)
+    val paleGreen = Color(0xFFDBECE2)
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = "Friends leaderboard",
+            modifier = Modifier.padding(bottom = 12.dp),
+            color = darkGreen,
+            fontSize = 18.sp,
+            lineHeight = 23.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            sampleLeaderboard.forEachIndexed { index, entry ->
+                val isJeff = entry.name == "Jeff M."
+                val rowModifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(if (entry.name == "You") paleGreen else Color.White)
+
+                Row(
+                    modifier = rowModifier
+                        .then(if (isJeff) Modifier.clickable(role = Role.Button, onClick = onJeffClick) else Modifier)
+                        .heightIn(min = 40.dp + extraHeight)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = (index + 1).toString().padStart(2, '0'),
+                        modifier = Modifier.width(36.dp),
+                        color = green,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = entry.name,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        color = darkGreen,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${entry.footprintKg} kg CO₂e",
+                        color = Color(0xFF435E53),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Box(
+                        modifier = Modifier.width(40.dp),
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        if (isJeff) {
+                            Text("›", color = green, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        Button(
+            onClick = onViewAllClick,
+            modifier = Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(min = 48.dp + extraHeight),
+            shape = RoundedCornerShape(15.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = paleGreen, contentColor = green)
         ) {
-            HomeHeader()
-            FootprintSection(
-                footprintKg = SAMPLE_FOOTPRINT_KG,
-                onScanFood = {},
-                onLogTrip = {},
-                modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp)
-            )
+            Text("View full leaderboard", fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -101,6 +209,7 @@ private fun HomeScreen() {
 @Composable
 private fun FootprintSection(
     footprintKg: Int,
+    extraHeight: Dp,
     onScanFood: () -> Unit,
     onLogTrip: () -> Unit,
     modifier: Modifier = Modifier
@@ -109,13 +218,15 @@ private fun FootprintSection(
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Card(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 116.dp),
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF132B26))
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .heightIn(min = 116.dp + extraHeight * 2)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
             ) {
                 Text(
                     text = "YOUR FOOTPRINT TODAY",
@@ -141,7 +252,7 @@ private fun FootprintSection(
         ) {
             Button(
                 onClick = onScanFood,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp + extraHeight),
                 shape = RoundedCornerShape(15.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = green,
@@ -152,7 +263,7 @@ private fun FootprintSection(
             }
             Button(
                 onClick = onLogTrip,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp + extraHeight),
                 shape = RoundedCornerShape(15.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color(0xFFDBECE2),
@@ -173,7 +284,9 @@ private fun HomeBottomBar(selectedTab: HomeTab, onTabSelected: (HomeTab) -> Unit
         modifier = Modifier
             .fillMaxWidth()
             .background(Color.White)
-            .safeDrawingPadding()
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+            )
     ) {
         HorizontalDivider(color = Color(0xFFD8E5DC))
         Row(modifier = Modifier.fillMaxWidth().selectableGroup()) {
