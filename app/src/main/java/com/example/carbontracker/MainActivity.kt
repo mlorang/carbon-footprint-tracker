@@ -17,9 +17,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
@@ -62,6 +68,8 @@ private enum class HomeTab(val label: String, val icon: Int) {
     Ranks("Ranks", R.drawable.ic_tab_ranks)
 }
 
+private const val SAMPLE_FOOTPRINT_KG = 26
+
 @Composable
 private fun HomeScreen() {
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.Home) }
@@ -73,7 +81,87 @@ private fun HomeScreen() {
             HomeBottomBar(selectedTab = selectedTab, onTabSelected = { selectedTab = it })
         }
     ) { innerPadding ->
-        HomeHeader(modifier = Modifier.padding(innerPadding))
+        Column(
+            modifier = Modifier
+                .padding(innerPadding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+        ) {
+            HomeHeader()
+            FootprintSection(
+                footprintKg = SAMPLE_FOOTPRINT_KG,
+                onScanFood = {},
+                onLogTrip = {},
+                modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FootprintSection(
+    footprintKg: Int,
+    onScanFood: () -> Unit,
+    onLogTrip: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val green = Color(0xFF17654F)
+
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 116.dp),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF132B26))
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "YOUR FOOTPRINT TODAY",
+                    color = Color(0xFFCEE57D),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "$footprintKg kg CO₂e",
+                    color = Color.White,
+                    fontSize = 36.sp,
+                    lineHeight = 44.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.sp
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Button(
+                onClick = onScanFood,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                shape = RoundedCornerShape(15.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = green,
+                    contentColor = Color.White
+                )
+            ) {
+                Text("Scan food", fontWeight = FontWeight.Bold)
+            }
+            Button(
+                onClick = onLogTrip,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                shape = RoundedCornerShape(15.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFDBECE2),
+                    contentColor = green
+                )
+            ) {
+                Text("Log trip", fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 
