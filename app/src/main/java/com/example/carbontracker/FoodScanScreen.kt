@@ -3,12 +3,20 @@ package com.example.carbontracker
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.provider.Settings
+import android.util.Size
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Image
@@ -41,8 +49,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -56,20 +66,76 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 
 @Composable
 internal fun FoodScanScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val view = LocalView.current
     var showCamera by rememberSaveable { mutableStateOf(false) }
     var reviewDefault by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = showCamera || reviewDefault) {
+    var capturedPhoto by remember { mutableStateOf<Bitmap?>(null) }
+    var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
+    var capturing by remember { mutableStateOf(false) }
+    var captureFailed by remember { mutableStateOf(false) }
+    val reviewing = reviewDefault || capturedPhoto != null
+
+    fun closeCamera() {
         showCamera = false
+        imageCapture = null
+        capturing = false
+        captureFailed = false
+    }
+
+    fun closeReview() {
         reviewDefault = false
+        capturedPhoto = null
+    }
+
+    fun captureFood() {
+        val capture = imageCapture ?: return
+        if (capturing) return
+        capturing = true
+        captureFailed = false
+        view.display?.let { capture.targetRotation = it.rotation }
+        capture.takePicture(
+            ContextCompat.getMainExecutor(context),
+            object : ImageCapture.OnImageCapturedCallback() {
+                override fun onCaptureSuccess(image: ImageProxy) {
+                    try {
+                        if (imageCapture !== capture) return
+                        capturedPhoto = runCatching { image.toUprightBitmap() }.getOrNull()
+                        if (capturedPhoto != null) {
+                            closeCamera()
+                        } else {
+                            capturing = false
+                            captureFailed = true
+                        }
+                    } finally {
+                        image.close()
+                    }
+                }
+
+                override fun onError(exception: ImageCaptureException) {
+                    if (imageCapture !== capture) return
+                    capturing = false
+                    captureFailed = true
+                }
+            }
+        )
+    }
+
+    BackHandler(enabled = showCamera || reviewing) {
+        if (showCamera) closeCamera() else closeReview()
     }
 
     Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader(
             title = stringResource(
-                if (reviewDefault) R.string.food_scan_review else R.string.food_scan_title
+                if (reviewing) R.string.food_scan_review else R.string.food_scan_title
             ),
             description = stringResource(
-                if (reviewDefault) R.string.food_scan_review_description else R.string.food_scan_description
+                when {
+                    reviewDefault -> R.string.food_scan_review_description
+                    reviewing -> R.string.food_scan_capture_review_description
+                    else -> R.string.food_scan_description
+                }
             ),
             modifier = Modifier.padding(horizontal = 8.dp)
         )
@@ -82,8 +148,16 @@ internal fun FoodScanScreen(modifier: Modifier = Modifier) {
                 .background(Color(0xFF142B25)),
             contentAlignment = Alignment.Center
         ) {
+            val photo = capturedPhoto
             if (showCamera) {
-                CameraPreview()
+                CameraPreview(onCaptureReady = { imageCapture = it })
+            } else if (photo != null) {
+                Image(
+                    bitmap = photo.asImageBitmap(),
+                    contentDescription = stringResource(R.string.food_scan_captured_photo),
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit
+                )
             } else {
                 Image(
                     painter = painterResource(R.drawable.food_scan_protein_bar),
@@ -97,15 +171,31 @@ internal fun FoodScanScreen(modifier: Modifier = Modifier) {
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (reviewDefault) {
-                Text(stringResource(R.string.food_scan_default_estimate))
-                TextButton(onClick = { reviewDefault = false }) {
+            if (reviewing) {
+                Text(stringResource(
+                    if (reviewDefault) R.string.food_scan_default_estimate else R.string.food_scan_capture_estimate
+                ))
+                TextButton(onClick = ::closeReview) {
                     Text(stringResource(R.string.food_scan_back))
                 }
             } else {
+                if (showCamera) {
+                    Button(
+                        onClick = ::captureFood,
+                        enabled = imageCapture != null && !capturing,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Text(stringResource(
+                            if (capturing) R.string.food_scan_capturing else R.string.food_scan_capture
+                        ))
+                    }
+                    if (captureFailed) {
+                        Text(stringResource(R.string.food_scan_capture_failed))
+                    }
+                }
                 Button(
                     onClick = {
-                        showCamera = false
+                        closeCamera()
                         reviewDefault = true
                     },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -115,7 +205,7 @@ internal fun FoodScanScreen(modifier: Modifier = Modifier) {
                     Text(stringResource(R.string.food_scan_use_default), color = Color.White)
                 }
                 TextButton(
-                    onClick = { showCamera = !showCamera },
+                    onClick = { if (showCamera) closeCamera() else showCamera = true },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -130,7 +220,7 @@ internal fun FoodScanScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CameraPreview() {
+private fun CameraPreview(onCaptureReady: (ImageCapture?) -> Unit) {
     val context = LocalContext.current
     val hasRearCamera = remember(context) {
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA)
@@ -166,7 +256,7 @@ private fun CameraPreview() {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         when {
             !hasRearCamera -> CameraUnavailableMessage()
-            permissionGranted -> RearCameraPreview(Modifier.fillMaxSize())
+            permissionGranted -> RearCameraPreview(onCaptureReady, Modifier.fillMaxSize())
             requestedPermission -> Column(
                 modifier = Modifier.padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -203,13 +293,27 @@ private fun CameraUnavailableMessage() {
 }
 
 @Composable
-private fun RearCameraPreview(modifier: Modifier = Modifier) {
+private fun RearCameraPreview(
+    onCaptureReady: (ImageCapture?) -> Unit,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val preview = remember { Preview.Builder().build() }
+    val imageCapture = remember {
+        ImageCapture.Builder()
+            .setResolutionSelector(
+                ResolutionSelector.Builder()
+                    .setResolutionStrategy(
+                        ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
+                    )
+                    .build()
+            )
+            .build()
+    }
     var cameraUnavailable by remember { mutableStateOf(false) }
 
-    DisposableEffect(context, lifecycleOwner, preview) {
+    DisposableEffect(context, lifecycleOwner, preview, imageCapture) {
         val providerFuture = ProcessCameraProvider.getInstance(context)
         var boundProvider: ProcessCameraProvider? = null
         var disposed = false
@@ -218,15 +322,19 @@ private fun RearCameraPreview(modifier: Modifier = Modifier) {
             if (!disposed) {
                 cameraUnavailable = runCatching {
                     val provider = providerFuture.get()
-                    provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview)
+                    provider.bindToLifecycle(
+                        lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture
+                    )
                     boundProvider = provider
+                    onCaptureReady(imageCapture)
                 }.isFailure
             }
         }, ContextCompat.getMainExecutor(context))
 
         onDispose {
             disposed = true
-            boundProvider?.unbind(preview)
+            onCaptureReady(null)
+            boundProvider?.unbind(preview, imageCapture)
         }
     }
 
@@ -245,4 +353,12 @@ private fun RearCameraPreview(modifier: Modifier = Modifier) {
             onRelease = { preview.setSurfaceProvider(null) }
         )
     }
+}
+
+private fun ImageProxy.toUprightBitmap(): Bitmap {
+    val bitmap = toBitmap()
+    val rotation = imageInfo.rotationDegrees
+    if (rotation == 0) return bitmap
+    val matrix = Matrix().apply { postRotate(rotation.toFloat()) }
+    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
 }

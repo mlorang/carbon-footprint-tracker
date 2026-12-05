@@ -13,4 +13,10 @@
     <string name="food_scan_camera_unavailable">The rear camera is unavailable.</string>
     <string name="food_scan_camera_permission">Allow camera access in Settings to preview food.</string>
     <string name="food_scan_camera_settings">Open Settings</string>
+    <string name="food_scan_capture">Capture food</string>
+    <string name="food_scan_capturing">Capturing…</string>
+    <string name="food_scan_capture_failed">Couldn’t capture the photo. Try again.</string>
+    <string name="food_scan_captured_photo">Captured food photo</string>
+    <string name="food_scan_capture_review_description">Review your photo and the sample estimate.</string>
+    <string name="food_scan_capture_estimate">Sample estimate · 0.7 kg CO₂e</string>
 </resources>
