@@ -63,13 +63,20 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.util.UUID
 
 @Composable
-internal fun FoodScanScreen(modifier: Modifier = Modifier) {
+internal fun FoodScanScreen(
+    onAddToReport: (String, Boolean) -> Unit,
+    onViewReport: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
     val view = LocalView.current
     var showCamera by rememberSaveable { mutableStateOf(false) }
     var reviewDefault by rememberSaveable { mutableStateOf(false) }
+    var entryAdded by rememberSaveable { mutableStateOf(false) }
+    var entryId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var capturedPhoto by remember { mutableStateOf<Bitmap?>(null) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var capturing by remember { mutableStateOf(false) }
@@ -84,6 +91,8 @@ internal fun FoodScanScreen(modifier: Modifier = Modifier) {
     }
 
     fun closeReview() {
+        entryAdded = false
+        entryId = UUID.randomUUID().toString()
         reviewDefault = false
         capturedPhoto = null
     }
@@ -121,8 +130,30 @@ internal fun FoodScanScreen(modifier: Modifier = Modifier) {
         )
     }
 
-    BackHandler(enabled = showCamera || reviewing) {
+    BackHandler(enabled = showCamera || reviewing || entryAdded) {
         if (showCamera) closeCamera() else closeReview()
+    }
+
+    if (entryAdded) {
+        Column(
+            modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ScreenHeader(
+                title = stringResource(R.string.food_scan_added),
+                description = stringResource(R.string.food_scan_added_description)
+            )
+            Button(
+                onClick = onViewReport,
+                modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth().heightIn(min = 48.dp)
+            ) {
+                Text(stringResource(R.string.food_scan_view_report))
+            }
+            TextButton(onClick = ::closeReview, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.food_scan_scan_another))
+            }
+        }
+        return
     }
 
     Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -175,6 +206,19 @@ internal fun FoodScanScreen(modifier: Modifier = Modifier) {
                 Text(stringResource(
                     if (reviewDefault) R.string.food_scan_default_estimate else R.string.food_scan_capture_estimate
                 ))
+                Button(
+                    onClick = {
+                        if (!entryAdded) {
+                            onAddToReport(entryId, !reviewDefault)
+                            entryAdded = true
+                            capturedPhoto = null
+                            reviewDefault = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) {
+                    Text(stringResource(R.string.food_scan_add_to_report))
+                }
                 TextButton(onClick = ::closeReview) {
                     Text(stringResource(R.string.food_scan_back))
                 }

@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +63,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carbontracker.ui.theme.CarbonTrackerTheme
 import java.math.BigDecimal
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -84,30 +88,36 @@ private enum class HomeTab(val label: String, val icon: Int) {
     Ranks("Ranks", R.drawable.ic_tab_ranks)
 }
 
-private enum class Screen { Home, FoodScan, LogTrip, Car }
+private enum class Screen { Home, FoodScan, FoodReport, LogTrip, Car }
 
 private const val SAMPLE_FOOTPRINT_KG = 26
 private val carKgCo2ePerMile = BigDecimal("0.3")
 private val distancePattern = Regex("[0-9]*[.,]?[0-9]*")
 
-private data class LeaderboardEntry(val name: String, val footprintKg: Int)
+private data class LeaderboardEntry(val name: String, val footprintTenthsKg: Int)
 
 private val sampleLeaderboard = listOf(
-    LeaderboardEntry("Jeff M.", 18),
-    LeaderboardEntry("Maya R.", 22),
-    LeaderboardEntry("You", SAMPLE_FOOTPRINT_KG),
-    LeaderboardEntry("Sam T.", 27),
-    LeaderboardEntry("Ari L.", 30)
-).sortedBy { it.footprintKg }
+    LeaderboardEntry("Jeff M.", 180),
+    LeaderboardEntry("Maya R.", 220),
+    LeaderboardEntry("You", SAMPLE_FOOTPRINT_KG * 10),
+    LeaderboardEntry("Sam T.", 270),
+    LeaderboardEntry("Ari L.", 300)
+)
 
 @Composable
 private fun HomeScreen() {
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.Home) }
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
+    val context = LocalContext.current
+    val foodLog = remember(context) { FoodLogStore(context) }
+    var foodEntries by remember { mutableStateOf(foodLog.loadToday()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        foodEntries = foodLog.loadToday()
+    }
     val homeScrollState = rememberScrollState()
 
     BackHandler(enabled = screen != Screen.Home) {
-        if (screen == Screen.FoodScan) selectedTab = HomeTab.Home
+        if (screen == Screen.FoodScan || screen == Screen.FoodReport) selectedTab = HomeTab.Home
         screen = if (screen == Screen.Car) Screen.LogTrip else Screen.Home
     }
 
@@ -119,10 +129,16 @@ private fun HomeScreen() {
                 selectedTab = when (screen) {
                     Screen.Home -> selectedTab
                     Screen.FoodScan -> HomeTab.Scan
+                    Screen.FoodReport -> HomeTab.Report
                     Screen.LogTrip, Screen.Car -> HomeTab.Report
                 },
                 onTabSelected = {
-                    screen = if (it == HomeTab.Scan) Screen.FoodScan else Screen.Home
+                    foodEntries = foodLog.loadToday()
+                    screen = when (it) {
+                        HomeTab.Scan -> Screen.FoodScan
+                        HomeTab.Report -> Screen.FoodReport
+                        else -> Screen.Home
+                    }
                     selectedTab = it
                 }
             )
@@ -130,7 +146,19 @@ private fun HomeScreen() {
     ) { innerPadding ->
         when (screen) {
             Screen.FoodScan -> {
-                FoodScanScreen(modifier = Modifier.padding(innerPadding))
+                FoodScanScreen(
+                    onAddToReport = { id, captured -> foodEntries = foodLog.add(id, captured) },
+                    onViewReport = { screen = Screen.FoodReport },
+                    modifier = Modifier.padding(innerPadding)
+                )
+                return@Scaffold
+            }
+            Screen.FoodReport -> {
+                FoodReportScreen(
+                    entries = foodEntries,
+                    onScanFood = { screen = Screen.FoodScan },
+                    modifier = Modifier.padding(innerPadding)
+                )
                 return@Scaffold
             }
             Screen.LogTrip -> {
@@ -161,13 +189,16 @@ private fun HomeScreen() {
             ) {
                 HomeHeader()
                 FootprintSection(
-                    footprintKg = SAMPLE_FOOTPRINT_KG,
+                    footprintKg = footprintLabel(
+                        SAMPLE_FOOTPRINT_KG * 10 + foodEntries.size * SAMPLE_FOOD_TENTHS_KG
+                    ),
                     extraHeight = extraHeight,
                     onScanFood = { screen = Screen.FoodScan },
                     onLogTrip = { screen = Screen.LogTrip },
                     modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp)
                 )
                 FriendsLeaderboard(
+                    footprintTenthsKg = SAMPLE_FOOTPRINT_KG * 10 + foodEntries.size * SAMPLE_FOOD_TENTHS_KG,
                     extraHeight = extraHeight,
                     onJeffClick = {},
                     onViewAllClick = {},
@@ -345,6 +376,7 @@ private fun TransportModeButton(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun FriendsLeaderboard(
+    footprintTenthsKg: Int,
     extraHeight: Dp,
     onJeffClick: () -> Unit,
     onViewAllClick: () -> Unit,
@@ -365,7 +397,9 @@ private fun FriendsLeaderboard(
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            sampleLeaderboard.forEachIndexed { index, entry ->
+            sampleLeaderboard.map {
+                if (it.name == "You") it.copy(footprintTenthsKg = footprintTenthsKg) else it
+            }.sortedBy { it.footprintTenthsKg }.forEachIndexed { index, entry ->
                 val isJeff = entry.name == "Jeff M."
                 val rowModifier = Modifier
                     .fillMaxWidth()
@@ -394,7 +428,7 @@ private fun FriendsLeaderboard(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${entry.footprintKg} kg CO₂e",
+                        text = "${footprintLabel(entry.footprintTenthsKg)} kg CO₂e",
                         color = Color(0xFF435E53),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
@@ -424,7 +458,7 @@ private fun FriendsLeaderboard(
 
 @Composable
 private fun FootprintSection(
-    footprintKg: Int,
+    footprintKg: String,
     extraHeight: Dp,
     onScanFood: () -> Unit,
     onLogTrip: () -> Unit,

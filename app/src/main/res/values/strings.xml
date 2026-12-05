@@ -19,4 +19,17 @@
     <string name="food_scan_captured_photo">Captured food photo</string>
     <string name="food_scan_capture_review_description">Review your photo and the sample estimate.</string>
     <string name="food_scan_capture_estimate">Sample estimate · 0.7 kg CO₂e</string>
+    <string name="food_scan_add_to_report">Add to report</string>
+    <string name="food_scan_added">Entry added</string>
+    <string name="food_scan_added_description">Added 0.7 kg CO₂e to today’s food report using the sample estimate.</string>
+    <string name="food_scan_view_report">View report</string>
+    <string name="food_scan_scan_another">Scan another item</string>
+    <string name="food_report_title">Today’s food report</string>
+    <string name="food_report_description">Food entries you confirmed today.</string>
+    <string name="food_report_total">FOOD LOGGED TODAY</string>
+    <string name="food_report_footprint">%1$s kg CO₂e</string>
+    <string name="food_report_sample_notice">Each entry uses a sample estimate of 0.7 kg CO₂e. Captured photos are not yet analyzed for food identification. Home includes a 26 kg CO₂e sample baseline.</string>
+    <string name="food_report_empty">No food logged yet. Scan an item and select Add to report to see it here.</string>
+    <string name="food_report_default">Protein bar · default photo</string>
+    <string name="food_report_captured">Food · camera capture</string>
 </resources>
