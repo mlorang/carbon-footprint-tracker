@@ -178,4 +178,80 @@ class FoodReportFlowTest {
         assertEquals(emptyList<FoodEntry>(), store.undoRemove())
         assertEquals(emptyList<FoodEntry>(), store.loadToday())
     }
+
+    @Test
+    fun editPreservesIdentityAndDraftAcrossRecreationAndUpdatesTotals() {
+        val store = FoodLogStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        store.add(FoodEntry("manual", false, SampleFood.Apple))
+        store.add(FoodEntry("photo", false))
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Report").performClick()
+        compose.onNodeWithContentDescription("Edit Apple").performScrollTo().performClick()
+        compose.onNodeWithText("Edit food entry").assertIsDisplayed()
+        compose.onNodeWithText("Servings").performTextReplacement("10")
+        compose.onNodeWithText("Save changes").assertIsNotEnabled()
+        compose.onNodeWithText("Sandwich").performScrollTo().performClick()
+        compose.onNodeWithText("Servings").performTextReplacement("2")
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Sample estimate · 2.4 kg CO₂e").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Save changes").performScrollTo().performClick()
+        compose.onNodeWithText("3.1 kg CO₂e").assertIsDisplayed()
+        compose.activityRule.scenario.recreate()
+        assertEquals(
+            listOf(FoodEntry("manual", false, SampleFood.Sandwich, 2), FoodEntry("photo", false)),
+            store.loadToday()
+        )
+        compose.onNodeWithText("Home").performClick()
+        compose.onAllNodesWithText("29.1 kg CO₂e").assertCountEquals(2)
+    }
+
+    @Test
+    fun cancelAndAndroidBackDiscardEdits() {
+        val store = FoodLogStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        val original = FoodEntry("manual", false, SampleFood.Apple, 2)
+        store.add(original)
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Report").performClick()
+        compose.onNodeWithContentDescription("Edit Apple").performScrollTo().performClick()
+        compose.onNodeWithText("Sandwich").performClick()
+        compose.onNodeWithText("Servings").performTextReplacement("4")
+        compose.onNodeWithText("Cancel").performScrollTo().performClick()
+        compose.onNodeWithText("Today’s food report").assertIsDisplayed()
+        assertEquals(listOf(original), store.loadToday())
+        compose.onNodeWithContentDescription("Edit Apple").performScrollTo().performClick()
+        compose.onNodeWithText("Servings").performTextReplacement("3")
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Today’s food report").assertIsDisplayed()
+        assertEquals(listOf(original), store.loadToday())
+    }
+
+    @Test
+    fun editsTargetOneIdAndCannotRecreateRemovedEntriesOrChangePhotoEntries() {
+        val store = FoodLogStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        val first = FoodEntry("first", false, SampleFood.Apple)
+        val second = FoodEntry("second", false, SampleFood.Apple, 2)
+        val photo = FoodEntry("photo", true)
+        listOf(first, second, photo).forEach { store.add(it) }
+        val edited = first.copy(manualFood = SampleFood.Sandwich, servings = 3)
+        repeat(2) { store.updateManual(first.id, SampleFood.Sandwich, 3) }
+        assertEquals(listOf(edited, second, photo), store.loadToday())
+        store.updateManual(photo.id, SampleFood.Apple, 2)
+        assertEquals(photo, store.loadToday().last())
+        store.remove(first.id)
+        assertEquals(listOf(second, photo), store.updateManual(first.id, SampleFood.Apple, 4))
+        assertEquals(edited, store.removedToday())
+        assertEquals(listOf(edited, second, photo), store.undoRemove())
+    }
+
+    @Test
+    fun editsDoNotMovePreviousDaysEntriesIntoToday() {
+        var day = "2026-12-05"
+        val store = FoodLogStore(InstrumentationRegistry.getInstrumentation().targetContext) { day }
+        val original = FoodEntry("yesterday", false, SampleFood.Apple, 2)
+        store.add(original)
+        day = "2026-12-06"
+        assertEquals(emptyList<FoodEntry>(), store.updateManual(original.id, SampleFood.Sandwich, 3))
+        day = "2026-12-05"
+        assertEquals(listOf(original), store.loadToday())
+    }
 }

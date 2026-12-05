@@ -1,7 +1,9 @@
 package com.example.carbontracker
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -14,6 +16,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -29,9 +35,26 @@ internal fun FoodReportScreen(
     removedEntry: FoodEntry?,
     onRemove: (FoodEntry) -> Unit,
     onUndoRemove: () -> Unit,
+    onEdit: (String, SampleFood, Int) -> Unit,
     onScanFood: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingEntry = entries.find { it.id == editingId && it.manualFood != null }
+    BackHandler(enabled = editingEntry != null) { editingId = null }
+    if (editingEntry != null) {
+        ManualFoodEntryScreen(
+            initialEntry = editingEntry,
+            onReview = { food, servings ->
+                onEdit(editingEntry.id, food, servings)
+                editingId = null
+            },
+            onCancel = { editingId = null },
+            modifier = modifier
+        )
+        return
+    }
+
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader(
             title = stringResource(R.string.food_report_title),
@@ -91,13 +114,26 @@ internal fun FoodReportScreen(
                             R.string.food_sample_estimate, footprintLabel(entry.footprintTenthsKg)
                         ))
                         val removeDescription = stringResource(R.string.food_report_remove_description, name)
-                        TextButton(
-                            onClick = { onRemove(entry) },
-                            modifier = Modifier.heightIn(min = 48.dp).semantics {
-                                contentDescription = removeDescription
+                        val editDescription = stringResource(R.string.food_edit_description_accessibility, name)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (manualFood != null) {
+                                TextButton(
+                                    onClick = { editingId = entry.id },
+                                    modifier = Modifier.heightIn(min = 48.dp).semantics {
+                                        contentDescription = editDescription
+                                    }
+                                ) {
+                                    Text(stringResource(R.string.food_edit_action))
+                                }
                             }
-                        ) {
-                            Text(stringResource(R.string.food_report_remove))
+                            TextButton(
+                                onClick = { onRemove(entry) },
+                                modifier = Modifier.heightIn(min = 48.dp).semantics {
+                                    contentDescription = removeDescription
+                                }
+                            ) {
+                                Text(stringResource(R.string.food_report_remove))
+                            }
                         }
                     }
                 }

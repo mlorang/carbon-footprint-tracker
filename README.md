@@ -33,6 +33,12 @@ original position, including after switching tabs or restarting the app that day
 Removing another entry replaces the previous Undo option. Yesterday's entries
 cannot be restored into today's report.
 
+Manual entries also have an **Edit** action in Report. Change the selected food or
+serving count, then tap **Save changes** to update the existing entry and totals.
+**Cancel** or Android Back discards the draft. Edits preserve the entry's position
+and do not create a second entry. Photo entries keep their sample scan estimate
+and do not have an Edit action.
+
 ## Checks
 
 ```sh
@@ -46,3 +52,5 @@ prevention in the local log, manual food entry, serving validation, and loading
 older saved photo entries. Unit tests check totals for mixed foods and servings.
 Connected tests also cover removal, Undo, same-named entries, recreation, and
 keeping Undo within the original calendar date.
+They also cover editing, draft recreation, cancellation, updated totals, and
+preventing edits from recreating removed or previous-day entries.

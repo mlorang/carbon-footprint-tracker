@@ -29,16 +29,22 @@ import androidx.compose.ui.unit.dp
 internal fun ManualFoodEntryScreen(
     onReview: (SampleFood, Int) -> Unit,
     onCancel: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialEntry: FoodEntry? = null
 ) {
-    var selectedFood by rememberSaveable { mutableStateOf(SampleFood.ProteinBar) }
-    var servingsInput by rememberSaveable { mutableStateOf("1") }
+    val editing = initialEntry != null
+    var selectedFood by rememberSaveable(initialEntry?.id) {
+        mutableStateOf(initialEntry?.manualFood ?: SampleFood.ProteinBar)
+    }
+    var servingsInput by rememberSaveable(initialEntry?.id) {
+        mutableStateOf((initialEntry?.servings ?: 1).toString())
+    }
     val servings = servingsInput.toIntOrNull()?.takeIf { it in 1..9 }
 
     Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
         ScreenHeader(
-            title = stringResource(R.string.manual_food_title),
-            description = stringResource(R.string.manual_food_description)
+            title = stringResource(if (editing) R.string.food_edit_title else R.string.manual_food_title),
+            description = stringResource(if (editing) R.string.food_edit_description else R.string.manual_food_description)
         )
         Column(
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
@@ -77,10 +83,10 @@ internal fun ManualFoodEntryScreen(
                 enabled = servings != null,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             ) {
-                Text(stringResource(R.string.manual_food_review))
+                Text(stringResource(if (editing) R.string.food_edit_save else R.string.manual_food_review))
             }
             TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.food_scan_back))
+                Text(stringResource(if (editing) R.string.food_edit_cancel else R.string.food_scan_back))
             }
         }
     }

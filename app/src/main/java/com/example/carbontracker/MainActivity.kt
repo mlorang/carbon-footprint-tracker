@@ -168,6 +168,9 @@ private fun HomeScreen() {
                         foodEntries = foodLog.undoRemove()
                         removedFoodEntry = foodLog.removedToday()
                     },
+                    onEdit = { id, food, servings ->
+                        foodEntries = foodLog.updateManual(id, food, servings)
+                    },
                     onScanFood = { screen = Screen.FoodScan },
                     modifier = Modifier.padding(innerPadding)
                 )
