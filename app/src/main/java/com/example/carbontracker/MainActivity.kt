@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
@@ -29,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,6 +38,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,11 +54,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carbontracker.ui.theme.CarbonTrackerTheme
+import java.math.BigDecimal
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,7 +84,11 @@ private enum class HomeTab(val label: String, val icon: Int) {
     Ranks("Ranks", R.drawable.ic_tab_ranks)
 }
 
+private enum class Screen { Home, LogTrip, Car }
+
 private const val SAMPLE_FOOTPRINT_KG = 26
+private val carKgCo2ePerMile = BigDecimal("0.3")
+private val distancePattern = Regex("[0-9]*[.,]?[0-9]*")
 
 private data class LeaderboardEntry(val name: String, val footprintKg: Int)
 
@@ -94,27 +103,43 @@ private val sampleLeaderboard = listOf(
 @Composable
 private fun HomeScreen() {
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.Home) }
-    var showLogTrip by rememberSaveable { mutableStateOf(false) }
+    var screen by rememberSaveable { mutableStateOf(Screen.Home) }
     val homeScrollState = rememberScrollState()
 
-    BackHandler(enabled = showLogTrip) { showLogTrip = false }
+    BackHandler(enabled = screen != Screen.Home) {
+        screen = if (screen == Screen.Car) Screen.LogTrip else Screen.Home
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color(0xFFF2F7F3),
         bottomBar = {
             HomeBottomBar(
-                selectedTab = if (showLogTrip) HomeTab.Report else selectedTab,
+                selectedTab = if (screen == Screen.Home) selectedTab else HomeTab.Report,
                 onTabSelected = {
-                    showLogTrip = false
+                    screen = Screen.Home
                     selectedTab = it
                 }
             )
         }
     ) { innerPadding ->
-        if (showLogTrip) {
-            LogTripScreen(modifier = Modifier.padding(innerPadding))
-            return@Scaffold
+        when (screen) {
+            Screen.LogTrip -> {
+                LogTripScreen(
+                    onCarClick = { screen = Screen.Car },
+                    modifier = Modifier.padding(innerPadding)
+                )
+                return@Scaffold
+            }
+            Screen.Car -> {
+                TripReviewScreen(
+                    transportMode = "Car",
+                    kgCo2ePerMile = carKgCo2ePerMile,
+                    modifier = Modifier.padding(innerPadding)
+                )
+                return@Scaffold
+            }
+            Screen.Home -> Unit
         }
 
         BoxWithConstraints(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
@@ -130,7 +155,7 @@ private fun HomeScreen() {
                     footprintKg = SAMPLE_FOOTPRINT_KG,
                     extraHeight = extraHeight,
                     onScanFood = {},
-                    onLogTrip = { showLogTrip = true },
+                    onLogTrip = { screen = Screen.LogTrip },
                     modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp)
                 )
                 FriendsLeaderboard(
@@ -145,7 +170,106 @@ private fun HomeScreen() {
 }
 
 @Composable
-private fun LogTripScreen(modifier: Modifier = Modifier) {
+private fun TripReviewScreen(
+    transportMode: String,
+    kgCo2ePerMile: BigDecimal,
+    modifier: Modifier = Modifier
+) {
+    var distanceInput by rememberSaveable(transportMode) { mutableStateOf("") }
+    val distanceMiles = distanceInput.replace(',', '.').toBigDecimalOrNull()
+    val estimatedFootprint = distanceMiles?.multiply(kgCo2ePerMile)
+        ?.stripTrailingZeros()?.toPlainString() ?: "—"
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = "CARBON TRACKER",
+            color = Color(0xFF17654F),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = "Review trip",
+            color = Color(0xFF142822),
+            fontSize = 28.sp,
+            lineHeight = 34.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = "Check your transport mode and distance.",
+            color = Color(0xFF435E53),
+            fontSize = 13.sp
+        )
+
+        Card(
+            modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Transport mode", color = Color(0xFF435E53), fontSize = 14.sp)
+                    Text(
+                        text = transportMode,
+                        color = Color(0xFF142822),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                OutlinedTextField(
+                    value = distanceInput,
+                    onValueChange = { input ->
+                        if (distancePattern.matches(input)) distanceInput = input
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Distance (miles)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true
+                )
+            }
+        }
+
+        Card(
+            modifier = Modifier.padding(top = 10.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF132B26))
+        ) {
+            Column(
+                modifier = Modifier.heightIn(min = 130.dp).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "ESTIMATED FOOTPRINT",
+                    color = Color(0xFFCEE57D),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "$estimatedFootprint kg CO₂e",
+                    color = Color.White,
+                    fontSize = 34.sp,
+                    lineHeight = 40.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LogTripScreen(onCarClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier.padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -175,7 +299,7 @@ private fun LogTripScreen(modifier: Modifier = Modifier) {
             lineHeight = 23.sp,
             fontWeight = FontWeight.Bold
         )
-        TransportModeButton(label = "Car", onClick = {})
+        TransportModeButton(label = "Car", onClick = onCarClick)
         TransportModeButton(label = "Walk", onClick = {})
         TransportModeButton(label = "Bus", onClick = {})
         TransportModeButton(label = "Bike", onClick = {})
