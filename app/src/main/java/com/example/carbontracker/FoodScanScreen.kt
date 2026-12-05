@@ -1,0 +1,180 @@
+package com.example.carbontracker
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+
+@Composable
+internal fun FoodScanScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val hasRearCamera = remember(context) {
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA)
+    }
+    fun hasCameraPermission() = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.CAMERA
+    ) == PackageManager.PERMISSION_GRANTED
+
+    var permissionGranted by remember { mutableStateOf(hasCameraPermission()) }
+    var requestedPermission by rememberSaveable { mutableStateOf(false) }
+    val requestPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionGranted = granted
+    }
+    val openSettings = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        permissionGranted = hasCameraPermission()
+    }
+
+    LaunchedEffect(hasRearCamera) {
+        if (hasRearCamera && !permissionGranted && !requestedPermission) {
+            requestedPermission = true
+            requestPermission.launch(Manifest.permission.CAMERA)
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        permissionGranted = hasCameraPermission()
+    }
+
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        ScreenHeader(
+            title = stringResource(R.string.food_scan_title),
+            description = stringResource(R.string.food_scan_description),
+            modifier = Modifier.padding(horizontal = 8.dp)
+        )
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .fillMaxWidth()
+                .aspectRatio(342f / 339f)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF142B25)),
+            contentAlignment = Alignment.Center
+        ) {
+            when {
+                !hasRearCamera -> CameraUnavailableMessage()
+                permissionGranted -> RearCameraPreview(Modifier.fillMaxSize())
+                requestedPermission -> Column(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.food_scan_camera_permission),
+                        color = Color.White,
+                        textAlign = TextAlign.Center
+                    )
+                    TextButton(onClick = {
+                        openSettings.launch(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                "package:${context.packageName}".toUri()
+                            )
+                        )
+                    }) {
+                        Text(stringResource(R.string.food_scan_camera_settings), color = Color.White)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameraUnavailableMessage() {
+    Text(
+        text = stringResource(R.string.food_scan_camera_unavailable),
+        modifier = Modifier.padding(16.dp),
+        color = Color.White,
+        textAlign = TextAlign.Center
+    )
+}
+
+@Composable
+private fun RearCameraPreview(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val preview = remember { Preview.Builder().build() }
+    var cameraUnavailable by remember { mutableStateOf(false) }
+
+    DisposableEffect(context, lifecycleOwner, preview) {
+        val providerFuture = ProcessCameraProvider.getInstance(context)
+        var boundProvider: ProcessCameraProvider? = null
+        var disposed = false
+        cameraUnavailable = false
+        providerFuture.addListener({
+            if (!disposed) {
+                cameraUnavailable = runCatching {
+                    val provider = providerFuture.get()
+                    provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview)
+                    boundProvider = provider
+                }.isFailure
+            }
+        }, ContextCompat.getMainExecutor(context))
+
+        onDispose {
+            disposed = true
+            boundProvider?.unbind(preview)
+        }
+    }
+
+    if (cameraUnavailable) {
+        CameraUnavailableMessage()
+    } else {
+        AndroidView(
+            factory = { viewContext ->
+                PreviewView(viewContext).apply {
+                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                    preview.setSurfaceProvider(surfaceProvider)
+                }
+            },
+            modifier = modifier,
+            onReset = null,
+            onRelease = { preview.setSurfaceProvider(null) }
+        )
+    }
+}

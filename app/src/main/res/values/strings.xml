@@ -1,3 +1,8 @@
 <resources>
     <string name="app_name">Carbon Tracker</string>
+    <string name="food_scan_title">Food scan</string>
+    <string name="food_scan_description">Estimate the footprint of a food item.</string>
+    <string name="food_scan_camera_unavailable">The rear camera is unavailable.</string>
+    <string name="food_scan_camera_permission">Allow camera access in Settings to preview food.</string>
+    <string name="food_scan_camera_settings">Open Settings</string>
 </resources>

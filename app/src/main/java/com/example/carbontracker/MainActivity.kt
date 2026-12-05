@@ -130,11 +130,7 @@ private fun HomeScreen() {
     ) { innerPadding ->
         when (screen) {
             Screen.FoodScan -> {
-                ScreenHeader(
-                    title = "Food scan",
-                    description = "Estimate the footprint of a food item.",
-                    modifier = Modifier.padding(innerPadding)
-                )
+                FoodScanScreen(modifier = Modifier.padding(innerPadding))
                 return@Scaffold
             }
             Screen.LogTrip -> {
@@ -567,7 +563,7 @@ fun HomeHeader(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ScreenHeader(title: String, description: String, modifier: Modifier = Modifier) {
+internal fun ScreenHeader(title: String, description: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier.padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
