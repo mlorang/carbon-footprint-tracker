@@ -111,8 +111,10 @@ private fun HomeScreen() {
     val context = LocalContext.current
     val foodLog = remember(context) { FoodLogStore(context) }
     var foodEntries by remember { mutableStateOf(foodLog.loadToday()) }
+    var removedFoodEntry by remember { mutableStateOf(foodLog.removedToday()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         foodEntries = foodLog.loadToday()
+        removedFoodEntry = foodLog.removedToday()
     }
     val homeScrollState = rememberScrollState()
 
@@ -134,6 +136,7 @@ private fun HomeScreen() {
                 },
                 onTabSelected = {
                     foodEntries = foodLog.loadToday()
+                    removedFoodEntry = foodLog.removedToday()
                     screen = when (it) {
                         HomeTab.Scan -> Screen.FoodScan
                         HomeTab.Report -> Screen.FoodReport
@@ -147,7 +150,7 @@ private fun HomeScreen() {
         when (screen) {
             Screen.FoodScan -> {
                 FoodScanScreen(
-                    onAddToReport = { id, captured -> foodEntries = foodLog.add(id, captured) },
+                    onAddToReport = { entry -> foodEntries = foodLog.add(entry) },
                     onViewReport = { screen = Screen.FoodReport },
                     modifier = Modifier.padding(innerPadding)
                 )
@@ -156,6 +159,15 @@ private fun HomeScreen() {
             Screen.FoodReport -> {
                 FoodReportScreen(
                     entries = foodEntries,
+                    removedEntry = removedFoodEntry,
+                    onRemove = { entry ->
+                        foodEntries = foodLog.remove(entry.id)
+                        removedFoodEntry = foodLog.removedToday()
+                    },
+                    onUndoRemove = {
+                        foodEntries = foodLog.undoRemove()
+                        removedFoodEntry = foodLog.removedToday()
+                    },
                     onScanFood = { screen = Screen.FoodScan },
                     modifier = Modifier.padding(innerPadding)
                 )
@@ -190,7 +202,7 @@ private fun HomeScreen() {
                 HomeHeader()
                 FootprintSection(
                     footprintKg = footprintLabel(
-                        SAMPLE_FOOTPRINT_KG * 10 + foodEntries.size * SAMPLE_FOOD_TENTHS_KG
+                        SAMPLE_FOOTPRINT_KG * 10 + foodEntries.sumOf { it.footprintTenthsKg }
                     ),
                     extraHeight = extraHeight,
                     onScanFood = { screen = Screen.FoodScan },
@@ -198,7 +210,7 @@ private fun HomeScreen() {
                     modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp)
                 )
                 FriendsLeaderboard(
-                    footprintTenthsKg = SAMPLE_FOOTPRINT_KG * 10 + foodEntries.size * SAMPLE_FOOD_TENTHS_KG,
+                    footprintTenthsKg = SAMPLE_FOOTPRINT_KG * 10 + foodEntries.sumOf { it.footprintTenthsKg },
                     extraHeight = extraHeight,
                     onJeffClick = {},
                     onViewAllClick = {},

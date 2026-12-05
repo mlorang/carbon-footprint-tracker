@@ -67,7 +67,7 @@ import java.util.UUID
 
 @Composable
 internal fun FoodScanScreen(
-    onAddToReport: (String, Boolean) -> Unit,
+    onAddToReport: (FoodEntry) -> Unit,
     onViewReport: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -75,13 +75,23 @@ internal fun FoodScanScreen(
     val view = LocalView.current
     var showCamera by rememberSaveable { mutableStateOf(false) }
     var reviewDefault by rememberSaveable { mutableStateOf(false) }
+    var showManualEntry by rememberSaveable { mutableStateOf(false) }
+    var manualFood by rememberSaveable { mutableStateOf<SampleFood?>(null) }
+    var manualServings by rememberSaveable { mutableStateOf(1) }
+    var addedTenthsKg by rememberSaveable { mutableStateOf(SAMPLE_FOOD_TENTHS_KG) }
     var entryAdded by rememberSaveable { mutableStateOf(false) }
     var entryId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var capturedPhoto by remember { mutableStateOf<Bitmap?>(null) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var capturing by remember { mutableStateOf(false) }
     var captureFailed by remember { mutableStateOf(false) }
-    val reviewing = reviewDefault || capturedPhoto != null
+    val reviewing = reviewDefault || capturedPhoto != null || manualFood != null
+    val reviewedEntry = FoodEntry(
+        id = entryId,
+        captured = !reviewDefault && manualFood == null,
+        manualFood = manualFood,
+        servings = manualServings
+    )
 
     fun closeCamera() {
         showCamera = false
@@ -95,6 +105,8 @@ internal fun FoodScanScreen(
         entryId = UUID.randomUUID().toString()
         reviewDefault = false
         capturedPhoto = null
+        manualFood = null
+        manualServings = 1
     }
 
     fun captureFood() {
@@ -130,8 +142,25 @@ internal fun FoodScanScreen(
         )
     }
 
-    BackHandler(enabled = showCamera || reviewing || entryAdded) {
-        if (showCamera) closeCamera() else closeReview()
+    BackHandler(enabled = showCamera || reviewing || entryAdded || showManualEntry) {
+        when {
+            showManualEntry -> showManualEntry = false
+            showCamera -> closeCamera()
+            else -> closeReview()
+        }
+    }
+
+    if (showManualEntry) {
+        ManualFoodEntryScreen(
+            onReview = { food, servings ->
+                manualFood = food
+                manualServings = servings
+                showManualEntry = false
+            },
+            onCancel = { showManualEntry = false },
+            modifier = modifier
+        )
+        return
     }
 
     if (entryAdded) {
@@ -141,7 +170,7 @@ internal fun FoodScanScreen(
         ) {
             ScreenHeader(
                 title = stringResource(R.string.food_scan_added),
-                description = stringResource(R.string.food_scan_added_description)
+                description = stringResource(R.string.food_scan_added_description, footprintLabel(addedTenthsKg))
             )
             Button(
                 onClick = onViewReport,
@@ -163,6 +192,7 @@ internal fun FoodScanScreen(
             ),
             description = stringResource(
                 when {
+                    manualFood != null -> R.string.manual_food_review_description
                     reviewDefault -> R.string.food_scan_review_description
                     reviewing -> R.string.food_scan_capture_review_description
                     else -> R.string.food_scan_description
@@ -170,7 +200,16 @@ internal fun FoodScanScreen(
             ),
             modifier = Modifier.padding(horizontal = 8.dp)
         )
-        Box(
+        if (manualFood != null) {
+            Column(
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(stringResource(manualFood!!.labelRes))
+                Text(stringResource(R.string.manual_food_serving_count, manualServings))
+                Text(stringResource(R.string.manual_food_sample_notice))
+            }
+        } else Box(
             modifier = Modifier
                 .padding(horizontal = 24.dp)
                 .fillMaxWidth()
@@ -203,16 +242,21 @@ internal fun FoodScanScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (reviewing) {
-                Text(stringResource(
+                if (manualFood != null) Text(stringResource(
+                    R.string.food_sample_estimate, footprintLabel(reviewedEntry.footprintTenthsKg)
+                )) else Text(stringResource(
                     if (reviewDefault) R.string.food_scan_default_estimate else R.string.food_scan_capture_estimate
                 ))
                 Button(
                     onClick = {
                         if (!entryAdded) {
-                            onAddToReport(entryId, !reviewDefault)
+                            onAddToReport(reviewedEntry)
+                            addedTenthsKg = reviewedEntry.footprintTenthsKg
                             entryAdded = true
                             capturedPhoto = null
                             reviewDefault = false
+                            manualFood = null
+                            manualServings = 1
                         }
                     },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -257,6 +301,15 @@ internal fun FoodScanScreen(
                             if (showCamera) R.string.food_scan_close_camera else R.string.food_scan_open_camera
                         )
                     )
+                }
+                TextButton(
+                    onClick = {
+                        closeCamera()
+                        showManualEntry = true
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.manual_food_enter))
                 }
             }
         }

@@ -12,10 +12,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -23,6 +26,9 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun FoodReportScreen(
     entries: List<FoodEntry>,
+    removedEntry: FoodEntry?,
+    onRemove: (FoodEntry) -> Unit,
+    onUndoRemove: () -> Unit,
     onScanFood: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -44,7 +50,7 @@ internal fun FoodReportScreen(
                     Text(
                         stringResource(
                             R.string.food_report_footprint,
-                            footprintLabel(entries.size * SAMPLE_FOOD_TENTHS_KG)
+                            footprintLabel(entries.sumOf { it.footprintTenthsKg })
                         ),
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
@@ -53,6 +59,16 @@ internal fun FoodReportScreen(
                 }
             }
             Text(stringResource(R.string.food_report_sample_notice))
+            if (removedEntry != null) {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(stringResource(R.string.food_report_removed, foodEntryName(removedEntry)))
+                        TextButton(onClick = onUndoRemove, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.food_report_undo))
+                        }
+                    }
+                }
+            }
             if (entries.isEmpty()) {
                 Text(stringResource(R.string.food_report_empty))
             }
@@ -62,13 +78,27 @@ internal fun FoodReportScreen(
                     colors = CardDefaults.cardColors(containerColor = Color.White)
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val manualFood = entry.manualFood
+                        val name = foodEntryName(entry)
                         Text(
-                            stringResource(
-                                if (entry.captured) R.string.food_report_captured else R.string.food_report_default
-                            ),
+                            name,
                             fontWeight = FontWeight.Bold
                         )
-                        Text(stringResource(R.string.food_scan_capture_estimate))
+                        if (manualFood != null) {
+                            Text(stringResource(R.string.manual_food_serving_count, entry.servings))
+                        }
+                        Text(stringResource(
+                            R.string.food_sample_estimate, footprintLabel(entry.footprintTenthsKg)
+                        ))
+                        val removeDescription = stringResource(R.string.food_report_remove_description, name)
+                        TextButton(
+                            onClick = { onRemove(entry) },
+                            modifier = Modifier.heightIn(min = 48.dp).semantics {
+                                contentDescription = removeDescription
+                            }
+                        ) {
+                            Text(stringResource(R.string.food_report_remove))
+                        }
                     }
                 }
             }
@@ -81,3 +111,8 @@ internal fun FoodReportScreen(
         }
     }
 }
+
+@Composable
+private fun foodEntryName(entry: FoodEntry): String = stringResource(
+    entry.manualFood?.labelRes ?: if (entry.captured) R.string.food_report_captured else R.string.food_report_default
+)
