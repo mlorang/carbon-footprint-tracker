@@ -4,23 +4,29 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,7 +41,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -48,6 +56,81 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 
 @Composable
 internal fun FoodScanScreen(modifier: Modifier = Modifier) {
+    var showCamera by rememberSaveable { mutableStateOf(false) }
+    var reviewDefault by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = showCamera || reviewDefault) {
+        showCamera = false
+        reviewDefault = false
+    }
+
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        ScreenHeader(
+            title = stringResource(
+                if (reviewDefault) R.string.food_scan_review else R.string.food_scan_title
+            ),
+            description = stringResource(
+                if (reviewDefault) R.string.food_scan_review_description else R.string.food_scan_description
+            ),
+            modifier = Modifier.padding(horizontal = 8.dp)
+        )
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .fillMaxWidth()
+                .aspectRatio(342f / 339f)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF142B25)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (showCamera) {
+                CameraPreview()
+            } else {
+                Image(
+                    painter = painterResource(R.drawable.food_scan_protein_bar),
+                    contentDescription = stringResource(R.string.food_scan_protein_bar),
+                    modifier = Modifier.fillMaxHeight().aspectRatio(227f / 341f),
+                    contentScale = ContentScale.Crop
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (reviewDefault) {
+                Text(stringResource(R.string.food_scan_default_estimate))
+                TextButton(onClick = { reviewDefault = false }) {
+                    Text(stringResource(R.string.food_scan_back))
+                }
+            } else {
+                Button(
+                    onClick = {
+                        showCamera = false
+                        reviewDefault = true
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF19664C))
+                ) {
+                    Text(stringResource(R.string.food_scan_use_default), color = Color.White)
+                }
+                TextButton(
+                    onClick = { showCamera = !showCamera },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        stringResource(
+                            if (showCamera) R.string.food_scan_close_camera else R.string.food_scan_open_camera
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameraPreview() {
     val context = LocalContext.current
     val hasRearCamera = remember(context) {
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA)
@@ -80,44 +163,29 @@ internal fun FoodScanScreen(modifier: Modifier = Modifier) {
         permissionGranted = hasCameraPermission()
     }
 
-    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader(
-            title = stringResource(R.string.food_scan_title),
-            description = stringResource(R.string.food_scan_description),
-            modifier = Modifier.padding(horizontal = 8.dp)
-        )
-        Box(
-            modifier = Modifier
-                .padding(horizontal = 24.dp)
-                .fillMaxWidth()
-                .aspectRatio(342f / 339f)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF142B25)),
-            contentAlignment = Alignment.Center
-        ) {
-            when {
-                !hasRearCamera -> CameraUnavailableMessage()
-                permissionGranted -> RearCameraPreview(Modifier.fillMaxSize())
-                requestedPermission -> Column(
-                    modifier = Modifier.padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.food_scan_camera_permission),
-                        color = Color.White,
-                        textAlign = TextAlign.Center
-                    )
-                    TextButton(onClick = {
-                        openSettings.launch(
-                            Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                "package:${context.packageName}".toUri()
-                            )
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        when {
+            !hasRearCamera -> CameraUnavailableMessage()
+            permissionGranted -> RearCameraPreview(Modifier.fillMaxSize())
+            requestedPermission -> Column(
+                modifier = Modifier.padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.food_scan_camera_permission),
+                    color = Color.White,
+                    textAlign = TextAlign.Center
+                )
+                TextButton(onClick = {
+                    openSettings.launch(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            "package:${context.packageName}".toUri()
                         )
-                    }) {
-                        Text(stringResource(R.string.food_scan_camera_settings), color = Color.White)
-                    }
+                    )
+                }) {
+                    Text(stringResource(R.string.food_scan_camera_settings), color = Color.White)
                 }
             }
         }
