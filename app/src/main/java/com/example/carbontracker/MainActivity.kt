@@ -3,6 +3,7 @@ package com.example.carbontracker
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -92,28 +93,43 @@ private val sampleLeaderboard = listOf(
 @Composable
 private fun HomeScreen() {
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.Home) }
+    var showLogTrip by rememberSaveable { mutableStateOf(false) }
+    val homeScrollState = rememberScrollState()
+
+    BackHandler(enabled = showLogTrip) { showLogTrip = false }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color(0xFFF2F7F3),
         bottomBar = {
-            HomeBottomBar(selectedTab = selectedTab, onTabSelected = { selectedTab = it })
+            HomeBottomBar(
+                selectedTab = if (showLogTrip) HomeTab.Report else selectedTab,
+                onTabSelected = {
+                    showLogTrip = false
+                    selectedTab = it
+                }
+            )
         }
     ) { innerPadding ->
+        if (showLogTrip) {
+            LogTripScreen(modifier = Modifier.padding(innerPadding))
+            return@Scaffold
+        }
+
         BoxWithConstraints(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
             // Distribute surplus height across the card, buttons, and rows.
             val extraHeight = (maxHeight - 630.dp).coerceAtLeast(0.dp) /
                 (sampleLeaderboard.size + 5)
 
             Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                modifier = Modifier.fillMaxSize().verticalScroll(homeScrollState)
             ) {
                 HomeHeader()
                 FootprintSection(
                     footprintKg = SAMPLE_FOOTPRINT_KG,
                     extraHeight = extraHeight,
                     onScanFood = {},
-                    onLogTrip = {},
+                    onLogTrip = { showLogTrip = true },
                     modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp)
                 )
                 FriendsLeaderboard(
@@ -124,6 +140,40 @@ private fun HomeScreen() {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun LogTripScreen(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = "CARBON TRACKER",
+            color = Color(0xFF17654F),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = "Log a trip",
+            color = Color(0xFF142822),
+            fontSize = 28.sp,
+            lineHeight = 34.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = "Choose how you travelled.",
+            color = Color(0xFF435E53),
+            fontSize = 13.sp
+        )
+        Text(
+            text = "Transport mode",
+            modifier = Modifier.padding(top = 20.dp),
+            fontSize = 18.sp,
+            lineHeight = 23.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 
