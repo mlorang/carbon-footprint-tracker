@@ -84,7 +84,7 @@ private enum class HomeTab(val label: String, val icon: Int) {
     Ranks("Ranks", R.drawable.ic_tab_ranks)
 }
 
-private enum class Screen { Home, LogTrip, Car }
+private enum class Screen { Home, FoodScan, LogTrip, Car }
 
 private const val SAMPLE_FOOTPRINT_KG = 26
 private val carKgCo2ePerMile = BigDecimal("0.3")
@@ -107,6 +107,7 @@ private fun HomeScreen() {
     val homeScrollState = rememberScrollState()
 
     BackHandler(enabled = screen != Screen.Home) {
+        if (screen == Screen.FoodScan) selectedTab = HomeTab.Home
         screen = if (screen == Screen.Car) Screen.LogTrip else Screen.Home
     }
 
@@ -115,15 +116,27 @@ private fun HomeScreen() {
         containerColor = Color(0xFFF2F7F3),
         bottomBar = {
             HomeBottomBar(
-                selectedTab = if (screen == Screen.Home) selectedTab else HomeTab.Report,
+                selectedTab = when (screen) {
+                    Screen.Home -> selectedTab
+                    Screen.FoodScan -> HomeTab.Scan
+                    Screen.LogTrip, Screen.Car -> HomeTab.Report
+                },
                 onTabSelected = {
-                    screen = Screen.Home
+                    screen = if (it == HomeTab.Scan) Screen.FoodScan else Screen.Home
                     selectedTab = it
                 }
             )
         }
     ) { innerPadding ->
         when (screen) {
+            Screen.FoodScan -> {
+                ScreenHeader(
+                    title = "Food scan",
+                    description = "Estimate the footprint of a food item.",
+                    modifier = Modifier.padding(innerPadding)
+                )
+                return@Scaffold
+            }
             Screen.LogTrip -> {
                 LogTripScreen(
                     onCarClick = { screen = Screen.Car },
@@ -154,7 +167,7 @@ private fun HomeScreen() {
                 FootprintSection(
                     footprintKg = SAMPLE_FOOTPRINT_KG,
                     extraHeight = extraHeight,
-                    onScanFood = {},
+                    onScanFood = { screen = Screen.FoodScan },
                     onLogTrip = { screen = Screen.LogTrip },
                     modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp)
                 )
@@ -546,6 +559,15 @@ private fun HomeBottomBar(selectedTab: HomeTab, onTabSelected: (HomeTab) -> Unit
 
 @Composable
 fun HomeHeader(modifier: Modifier = Modifier) {
+    ScreenHeader(
+        title = "Home",
+        description = "Scan food, log a trip, or check your footprint.",
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun ScreenHeader(title: String, description: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier.padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -557,14 +579,14 @@ fun HomeHeader(modifier: Modifier = Modifier) {
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "Home",
+            text = title,
             color = Color(0xFF142822),
             fontSize = 28.sp,
             lineHeight = 34.sp,
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "Scan food, log a trip, or check your footprint.",
+            text = description,
             color = Color(0xFF435E53),
             fontSize = 13.sp
         )
