@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -172,6 +173,38 @@ private fun LogTripScreen(modifier: Modifier = Modifier) {
             modifier = Modifier.padding(top = 20.dp),
             fontSize = 18.sp,
             lineHeight = 23.sp,
+            fontWeight = FontWeight.Bold
+        )
+        TransportModeButton(label = "Car", onClick = {})
+        TransportModeButton(label = "Walk", onClick = {})
+        TransportModeButton(label = "Bus", onClick = {})
+        TransportModeButton(label = "Bike", onClick = {})
+        TransportModeButton(label = "Train", onClick = {})
+    }
+}
+
+@Composable
+private fun TransportModeButton(label: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp).padding(bottom = 10.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color.White,
+            contentColor = Color(0xFF142822)
+        )
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = "›",
+            modifier = Modifier.clearAndSetSemantics {},
+            color = Color(0xFF17654F),
+            fontSize = 20.sp,
             fontWeight = FontWeight.Bold
         )
     }
