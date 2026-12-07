@@ -52,11 +52,55 @@ class FoodReportFlowTest {
     }
 
     @Test
+    fun loggedFoodUpdatesReportSummaryAndDetailedTotals() {
+        FoodLogStore(InstrumentationRegistry.getInstrumentation().targetContext)
+            .add(FoodEntry("default", false))
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Report").performClick()
+        compose.onNodeWithText("26.7 kg CO₂e").assertIsDisplayed()
+        compose.onNodeWithText("Explore detailed reports").performClick()
+        compose.onNodeWithText("26.7 kg CO₂e total").assertIsDisplayed()
+        compose.onNodeWithText("6.7 kg CO₂e").assertIsDisplayed()
+    }
+
+    @Test
+    fun loggedFoodUpdatesWeeklyTrendTotal() {
+        FoodLogStore(InstrumentationRegistry.getInstrumentation().targetContext)
+            .add(FoodEntry("default", false))
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Report").performClick()
+        compose.onNodeWithText("View weekly trend").performClick()
+        compose.onNodeWithText("97.7 kg CO₂e", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun summaryFoodDetailsListLoggedItemsByDefault() {
+        FoodLogStore(InstrumentationRegistry.getInstrumentation().targetContext)
+            .add(FoodEntry("default", false))
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Report").performClick()
+        compose.onNodeWithText("View: Food").assertIsDisplayed()
+        compose.onNodeWithText("Protein bar · default photo").assertIsDisplayed()
+        compose.onNodeWithText("Sample food baseline").assertIsDisplayed()
+    }
+
+    @Test
+    fun detailedReportShowsScannedItemInItsChosenTimeBucket() {
+        FoodLogStore(InstrumentationRegistry.getInstrumentation().targetContext)
+            .add(FoodEntry("default", false), hour = 13)
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Report").performClick()
+        compose.onNodeWithText("Explore detailed reports").performClick()
+        compose.onNodeWithText("12–2p · Protein bar · default photo · 0.7 kg CO₂e").assertIsDisplayed()
+    }
+
+    @Test
     fun leavingReviewWithoutConfirmingDoesNotLogFood() {
         compose.onNodeWithText("Scan").performClick()
         compose.onNodeWithText("Use default").performScrollTo().performClick()
         compose.onNodeWithText("Back to scan").performScrollTo().performClick()
         compose.onNodeWithText("Report").performClick()
+        compose.onNodeWithText("View food log").performClick()
         compose.onNodeWithText("0 kg CO₂e").assertIsDisplayed()
         compose.onNodeWithText("No food logged yet. Scan an item and select Add to report to see it here.")
             .assertIsDisplayed()
@@ -104,6 +148,7 @@ class FoodReportFlowTest {
         }
         compose.onNodeWithText("Back to scan").performScrollTo().performClick()
         compose.onNodeWithText("Report").performClick()
+        compose.onNodeWithText("View food log").performClick()
         compose.onNodeWithText("0 kg CO₂e").assertIsDisplayed()
     }
 
@@ -129,6 +174,7 @@ class FoodReportFlowTest {
         store.add(FoodEntry("sandwich", false, SampleFood.Sandwich, 2))
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText("Report").performClick()
+        compose.onNodeWithText("View food log").performClick()
         compose.onNodeWithContentDescription("Remove Sandwich").performScrollTo().performClick()
         compose.onNodeWithText("Sandwich").assertDoesNotExist()
         compose.onNodeWithText("0.7 kg CO₂e").assertIsDisplayed()
@@ -137,6 +183,7 @@ class FoodReportFlowTest {
         compose.onNodeWithText("Home").performClick()
         compose.onAllNodesWithText("26.7 kg CO₂e").assertCountEquals(2)
         compose.onNodeWithText("Report").performClick()
+        compose.onNodeWithText("View food log").performClick()
         compose.onNodeWithText("Undo").performClick()
         compose.onNodeWithText("Removed: Sandwich").assertDoesNotExist()
         compose.onNodeWithText("3.1 kg CO₂e").assertIsDisplayed()
@@ -186,6 +233,7 @@ class FoodReportFlowTest {
         store.add(FoodEntry("photo", false))
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText("Report").performClick()
+        compose.onNodeWithText("View food log").performClick()
         compose.onNodeWithContentDescription("Edit Apple").performScrollTo().performClick()
         compose.onNodeWithText("Edit food entry").assertIsDisplayed()
         compose.onNodeWithText("Servings").performTextReplacement("10")
@@ -212,6 +260,7 @@ class FoodReportFlowTest {
         store.add(original)
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText("Report").performClick()
+        compose.onNodeWithText("View food log").performClick()
         compose.onNodeWithContentDescription("Edit Apple").performScrollTo().performClick()
         compose.onNodeWithText("Sandwich").performClick()
         compose.onNodeWithText("Servings").performTextReplacement("4")
