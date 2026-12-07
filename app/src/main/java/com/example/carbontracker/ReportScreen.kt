@@ -53,8 +53,16 @@ private enum class ReportPage { Summary, Weekly, Detail }
 private enum class ReportSource(val labelRes: Int) {
     Car(R.string.report_source_car),
     Transit(R.string.report_source_transit),
+    Active(R.string.report_source_active),
     Food(R.string.report_source_food)
 }
+
+private val TransportMode.reportSource: ReportSource
+    get() = when (this) {
+        TransportMode.Car -> ReportSource.Car
+        TransportMode.Bus, TransportMode.Train -> ReportSource.Transit
+        TransportMode.Walk, TransportMode.Bike -> ReportSource.Active
+    }
 
 private val ReportGreen = Color(0xFF19664C)
 private val ReportSoft = Color(0xFFDFEFE5)
@@ -95,7 +103,7 @@ internal data class ChartBar(
     val items: List<LoggedFood> = emptyList()
 )
 
-// Sample figures from the Figma Report page. Car and transit are not logged yet.
+// Sample baselines from the Figma Report page.
 private val dailySample = SourceKg(car = 18.2, transit = 1.8, food = 6.0)
 
 private val weeklySample = listOf(
@@ -116,6 +124,11 @@ private val timeOfDaySample = listOf(
     "2–4p" to SourceKg(4.8, 0.2, 0.6),
     "4–6p" to SourceKg(2.9, 0.5, 1.2),
     "6p+" to SourceKg(1.6, 0.0, 1.7)
+)
+
+private fun SourceKg.withTrips(trips: List<LoggedTrip>): SourceKg = copy(
+    car = car + trips.filter { it.mode.reportSource == ReportSource.Car }.sumOf { it.footprintKg.toDouble() },
+    transit = transit + trips.filter { it.mode.reportSource == ReportSource.Transit }.sumOf { it.footprintKg.toDouble() }
 )
 
 private fun loggedKg(logged: List<LoggedFood>): Double = logged.sumOf { it.tenthsKg } / 10.0
@@ -141,28 +154,34 @@ internal const val LOGGED_FOOD_WEEKDAY_INDEX = 1
 internal fun dayInWeek(today: Calendar, index: Int): Calendar =
     (today.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, index - LOGGED_FOOD_WEEKDAY_INDEX) }
 
-/** Home adds logged food on top of its 26 kg baseline, so the Food slice is the sample baseline plus logged food. */
-internal fun dailyUsage(logged: List<LoggedFood>): SourceKg =
-    dailySample.copy(food = dailySample.food + loggedKg(logged))
+/** Adds today's logged entries to the sample daily baseline. */
+internal fun dailyUsage(logged: List<LoggedFood>, trips: List<LoggedTrip> = emptyList()): SourceKg =
+    dailySample.copy(food = dailySample.food + loggedKg(logged)).withTrips(trips)
 
 /** Representative hour for each time-of-day bucket, in bucket order. Used when the user picks a bucket. */
 internal val timeBucketStartHours = intArrayOf(7, 9, 11, 13, 15, 17, 19)
 
 internal fun timeBucketLabel(index: Int): String = timeOfDaySample[index].first
 
-internal fun timeOfDayWithLoggedFood(logged: List<LoggedFood>): List<ChartBar> =
+internal fun timeOfDayWithLoggedFood(
+    logged: List<LoggedFood>,
+    trips: List<LoggedTrip> = emptyList()
+): List<ChartBar> =
     timeOfDaySample.mapIndexed { index, (label, kg) ->
         val items = logged.filter { timeBucketIndex(it.hourOfDay) == index }
-        ChartBar(label, kg.copy(food = kg.food + loggedKg(items)), items)
+        val bucketTrips = trips.filter { timeBucketIndex(it.hourOfDay) == index }
+        ChartBar(label, kg.copy(food = kg.food + loggedKg(items)).withTrips(bucketTrips), items)
     }
 
-/** Each weekday adds the food logged on its own date to that day's sample food baseline, and keeps those items. */
+/** Each weekday adds entries logged on its date to that day's sample baseline. */
 internal fun weeklyWithLoggedFood(
     loggedFoodOn: (Calendar) -> List<LoggedFood>,
-    today: Calendar
+    today: Calendar,
+    tripsOn: (Calendar) -> List<LoggedTrip> = { emptyList() }
 ): List<ChartBar> = weeklySample.mapIndexed { index, (label, kg) ->
-    val items = loggedFoodOn(dayInWeek(today, index))
-    ChartBar(label, kg.copy(food = kg.food + loggedKg(items)), items)
+    val day = dayInWeek(today, index)
+    val items = loggedFoodOn(day)
+    ChartBar(label, kg.copy(food = kg.food + loggedKg(items)).withTrips(tripsOn(day)), items)
 }
 
 /** Report tab: Daily summary, with Weekly trend and Detailed report as sub-pages. */
@@ -170,19 +189,22 @@ internal fun weeklyWithLoggedFood(
 internal fun ReportScreen(
     onFoodLog: () -> Unit,
     loggedFoodOn: (Calendar) -> List<LoggedFood>,
+    tripsOn: (Calendar) -> List<LoggedTrip>,
     modifier: Modifier = Modifier
 ) {
     var page by rememberSaveable { mutableStateOf(ReportPage.Summary) }
     val today = remember { Calendar.getInstance() }
     val todayLogged = loggedFoodOn(today)
-    val usage = dailyUsage(todayLogged)
-    val weekly = weeklyWithLoggedFood(loggedFoodOn, today)
-    val timeOfDay = timeOfDayWithLoggedFood(todayLogged)
+    val todayTrips = tripsOn(today)
+    val usage = dailyUsage(todayLogged, todayTrips)
+    val weekly = weeklyWithLoggedFood(loggedFoodOn, today, tripsOn)
+    val timeOfDay = timeOfDayWithLoggedFood(todayLogged, todayTrips)
     BackHandler(enabled = page != ReportPage.Summary) { page = ReportPage.Summary }
     when (page) {
         ReportPage.Summary -> DailySummaryPage(
             usage = usage,
             todayLogged = todayLogged,
+            todayTrips = todayTrips,
             onWeeklyTrend = { page = ReportPage.Weekly },
             onDetailedReport = { page = ReportPage.Detail },
             onFoodLog = onFoodLog,
@@ -218,12 +240,15 @@ internal fun ReportScreen(
 private fun DailySummaryPage(
     usage: SourceKg,
     todayLogged: List<LoggedFood>,
+    todayTrips: List<LoggedTrip>,
     onWeeklyTrend: () -> Unit,
     onDetailedReport: () -> Unit,
     onFoodLog: () -> Unit,
     modifier: Modifier
 ) {
-    var source by rememberSaveable { mutableStateOf(ReportSource.Food) }
+    var source by rememberSaveable {
+        mutableStateOf(todayTrips.lastOrNull()?.mode?.reportSource ?: ReportSource.Food)
+    }
     ReportPageColumn(modifier) {
         ScreenHeader(
             title = stringResource(R.string.report_summary_title),
@@ -259,8 +284,8 @@ private fun DailySummaryPage(
             SourceDetailCard(
                 source = source,
                 onSourceChange = { source = it },
-                usage = usage,
-                todayLogged = todayLogged
+                todayLogged = todayLogged,
+                todayTrips = todayTrips
             )
             PrimaryReportButton(stringResource(R.string.report_view_weekly), onWeeklyTrend)
             SecondaryReportButton(stringResource(R.string.report_explore_detailed), onDetailedReport)
@@ -540,8 +565,8 @@ private fun SecondaryReportButton(text: String, onClick: () -> Unit) {
 private fun SourceDetailCard(
     source: ReportSource,
     onSourceChange: (ReportSource) -> Unit,
-    usage: SourceKg,
-    todayLogged: List<LoggedFood>
+    todayLogged: List<LoggedFood>,
+    todayTrips: List<LoggedTrip>
 ) {
     var expanded by remember { mutableStateOf(false) }
     Card(
@@ -579,8 +604,18 @@ private fun SourceDetailCard(
             }
             when (source) {
                 ReportSource.Food -> FoodDetails(todayLogged)
-                ReportSource.Car -> TripDetails(stringResource(source.labelRes), usage.car)
-                ReportSource.Transit -> TripDetails(stringResource(source.labelRes), usage.transit)
+                ReportSource.Car, ReportSource.Transit, ReportSource.Active -> {
+                    val baselineKg = when (source) {
+                        ReportSource.Car -> dailySample.car
+                        ReportSource.Transit -> dailySample.transit
+                        else -> null
+                    }
+                    TripDetails(
+                        name = stringResource(source.labelRes),
+                        baselineKg = baselineKg,
+                        trips = todayTrips.filter { it.mode.reportSource == source }
+                    )
+                }
             }
         }
     }
@@ -609,16 +644,30 @@ private fun FoodDetails(todayLogged: List<LoggedFood>) {
     }
 }
 
-/** Car and transit trips are not saved yet, so this shows the sample value and says so. */
 @Composable
-private fun TripDetails(name: String, kg: Double) {
+private fun TripDetails(name: String, baselineKg: Double?, trips: List<LoggedTrip>) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.report_trips_none), color = ReportMuted, fontSize = 13.sp)
-        DetailRow(
-            name = name,
-            detail = null,
-            value = stringResource(R.string.food_report_footprint, kgLabel(kg))
-        )
+        if (trips.isEmpty()) {
+            Text(
+                stringResource(if (baselineKg == null) R.string.report_active_trips_none else R.string.report_trips_none),
+                color = ReportMuted,
+                fontSize = 13.sp
+            )
+        }
+        trips.forEach { trip ->
+            DetailRow(
+                name = trip.mode.label,
+                detail = stringResource(R.string.report_trip_distance, trip.miles.stripTrailingZeros().toPlainString()),
+                value = stringResource(R.string.food_report_footprint, trip.footprintKg.stripTrailingZeros().toPlainString())
+            )
+        }
+        if (baselineKg != null) {
+            DetailRow(
+                name = if (trips.isEmpty()) name else stringResource(R.string.report_trip_baseline, name),
+                detail = null,
+                value = stringResource(R.string.food_report_footprint, kgLabel(baselineKg))
+            )
+        }
     }
 }
 

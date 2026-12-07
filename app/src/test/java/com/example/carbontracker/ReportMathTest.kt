@@ -47,6 +47,38 @@ class ReportMathTest {
     }
 
     @Test
+    fun carTripUpdatesDailyTotalAndTheMatchingHourAndDate() {
+        val today = date(2026, Calendar.DECEMBER, 7)
+        val trips = listOf(LoggedTrip(TransportMode.Car, "12.5".toBigDecimal(), "3.75".toBigDecimal(), 13))
+
+        assertEquals(29.75, dailyUsage(emptyList(), trips).total, 1e-9)
+        val buckets = timeOfDayWithLoggedFood(emptyList(), trips)
+        assertEquals(3.4 + 3.75, buckets[3].kg.car, 1e-9)
+        assertEquals(1.1, buckets[0].kg.car, 1e-9)
+        val week = weeklyWithLoggedFood({ emptyList() }, today) { day ->
+            if (day.get(Calendar.DAY_OF_MONTH) == 7) trips else emptyList()
+        }
+        assertEquals(10.0 + 3.75, week[1].kg.car, 1e-9)
+        assertEquals(8.0, week[0].kg.car, 1e-9)
+    }
+
+    @Test
+    fun otherModesUseTheirMileageRatesAndOnlyTransitAddsToEmissions() {
+        val miles = "10".toBigDecimal()
+        val trips = listOf(TransportMode.Walk, TransportMode.Bike, TransportMode.Bus, TransportMode.Train)
+            .map { mode -> LoggedTrip(mode, miles, miles * mode.kgCo2ePerMile, 13) }
+
+        assertEquals(listOf("0", "0", "0.67", "0.97"), trips.map {
+            it.footprintKg.stripTrailingZeros().toPlainString()
+        })
+        val usage = dailyUsage(emptyList(), trips)
+        assertEquals(18.2, usage.car, 1e-9)
+        assertEquals(1.8 + 1.64, usage.transit, 1e-9)
+        assertEquals(26.0 + 1.64, usage.total, 1e-9)
+        assertEquals(0.3 + 1.64, timeOfDayWithLoggedFood(emptyList(), trips)[3].kg.transit, 1e-9)
+    }
+
+    @Test
     fun todayIsPlacedInTheAssumedWeekdayColumn() {
         val today = date(2026, Calendar.DECEMBER, 7)
         assertEquals(7, dayInWeek(today, LOGGED_FOOD_WEEKDAY_INDEX).get(Calendar.DAY_OF_MONTH))
