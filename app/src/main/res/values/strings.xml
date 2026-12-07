@@ -85,6 +85,8 @@
     <string name="report_food_baseline">Sample food baseline</string>
     <string name="report_source_active">Walk and bike</string>
     <string name="report_active_trips_none">No walking or biking trips logged today.</string>
+    <string name="report_edit_trip">Edit trip</string>
+    <string name="report_remove_entry">Remove %1$s from your report?</string>
     <string name="report_trip_distance">%1$s mi</string>
     <string name="report_trip_baseline">%1$s sample baseline</string>
     <string name="report_trips_none">No trips logged today. This is a sample estimate.</string>

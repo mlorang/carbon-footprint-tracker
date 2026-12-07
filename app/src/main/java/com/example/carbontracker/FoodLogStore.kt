@@ -92,18 +92,22 @@ internal class FoodLogStore(
     fun removedToday(): FoodEntry? = preferences.getString("removed-${todayKey()}", null)
         ?.let { decodeEntry(JSONObject(it).getJSONObject("entry")) }
 
-    fun updateManual(id: String, food: SampleFood, servings: Int): List<FoodEntry> {
-        val key = todayKey()
+    fun updateManual(
+        id: String,
+        food: SampleFood,
+        servings: Int,
+        key: String = todayKey(),
+        allowScanned: Boolean = false
+    ): List<FoodEntry> {
         val entries = load(key)
-        val original = entries.find { it.id == id && it.manualFood != null } ?: return entries
+        val original = entries.find { it.id == id && (it.manualFood != null || allowScanned) } ?: return entries
         val edited = original.copy(manualFood = food, servings = servings)
         val updated = entries.map { if (it.id == id) edited else it }
         preferences.edit().putString(key, encodeEntries(updated)).apply()
         return updated
     }
 
-    fun remove(id: String): List<FoodEntry> {
-        val key = todayKey()
+    fun remove(id: String, key: String = todayKey()): List<FoodEntry> {
         val entries = load(key)
         val index = entries.indexOfFirst { it.id == id }
         if (index < 0) return entries

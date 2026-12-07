@@ -47,6 +47,24 @@ class ReportMathTest {
     }
 
     @Test
+    fun reportHomeAndRankAgreeAfterTripChanges() {
+        val food = listOf(LoggedFood(7, 12))
+        val original = LoggedTrip(TransportMode.Car, "10".toBigDecimal(), "3".toBigDecimal(), 13)
+        val edited = original.copy(mode = TransportMode.Bus, footprintKg = "0.67".toBigDecimal())
+
+        val tripLists = listOf(listOf(original), listOf(edited), emptyList())
+        listOf(297, 274, 267).zip(tripLists).forEach { (expected, trips) ->
+            val homeTotal = reportFootprintTenthsKg(dailyUsage(7, trips).total)
+            val reportTotal = reportFootprintTenthsKg(dailyUsage(food, trips).total)
+            val rankTotal = rankedLeaderboard(homeTotal).first { it.entry.isYou }.entry.footprintTenthsKg
+
+            assertEquals(expected, homeTotal)
+            assertEquals(homeTotal, reportTotal)
+            assertEquals(homeTotal, rankTotal)
+        }
+    }
+
+    @Test
     fun carTripUpdatesDailyTotalAndTheMatchingHourAndDate() {
         val today = date(2026, Calendar.DECEMBER, 7)
         val trips = listOf(LoggedTrip(TransportMode.Car, "12.5".toBigDecimal(), "3.75".toBigDecimal(), 13))

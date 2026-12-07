@@ -18,15 +18,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,11 +43,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.math.BigDecimal
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -90,7 +98,8 @@ internal data class SourceKg(val car: Double, val transit: Double, val food: Dou
 internal data class LoggedFood(
     val tenthsKg: Int,
     val hourOfDay: Int,
-    val labelRes: Int = R.string.food_report_default
+    val labelRes: Int = R.string.food_report_default,
+    val entry: FoodEntry? = null
 )
 
 /**
@@ -156,7 +165,13 @@ internal fun dayInWeek(today: Calendar, index: Int): Calendar =
 
 /** Adds today's logged entries to the sample daily baseline. */
 internal fun dailyUsage(logged: List<LoggedFood>, trips: List<LoggedTrip> = emptyList()): SourceKg =
-    dailySample.copy(food = dailySample.food + loggedKg(logged)).withTrips(trips)
+    dailyUsage(logged.sumOf { it.tenthsKg }, trips)
+
+internal fun dailyUsage(foodTenthsKg: Int, trips: List<LoggedTrip>): SourceKg =
+    dailySample.copy(food = dailySample.food + foodTenthsKg / 10.0).withTrips(trips)
+
+internal fun reportFootprintTenthsKg(kg: Double): Int =
+    Math.round(kg * 10).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
 /** Representative hour for each time-of-day bucket, in bucket order. Used when the user picks a bucket. */
 internal val timeBucketStartHours = intArrayOf(7, 9, 11, 13, 15, 17, 19)
@@ -190,21 +205,76 @@ internal fun ReportScreen(
     onFoodLog: () -> Unit,
     loggedFoodOn: (Calendar) -> List<LoggedFood>,
     tripsOn: (Calendar) -> List<LoggedTrip>,
+    onRemoveFood: (Calendar, String) -> Unit,
+    onRemoveTrip: (Calendar, String) -> Unit,
+    onEditFood: (Calendar, String, SampleFood, Int) -> Unit,
+    onEditTrip: (Calendar, String, TransportMode, BigDecimal) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var page by rememberSaveable { mutableStateOf(ReportPage.Summary) }
     val today = remember { Calendar.getInstance() }
-    val todayLogged = loggedFoodOn(today)
-    val todayTrips = tripsOn(today)
+    var todayLogged by remember { mutableStateOf(loggedFoodOn(today)) }
+    var todayTrips by remember { mutableStateOf(tripsOn(today)) }
+    var source by rememberSaveable {
+        mutableStateOf(todayTrips.lastOrNull()?.mode?.reportSource ?: ReportSource.Food)
+    }
+    var editingFoodId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingTripId by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingFood = todayLogged.firstNotNullOfOrNull { it.entry?.takeIf { entry -> entry.id == editingFoodId } }
+    val editingTrip = todayTrips.find { it.id == editingTripId }
+
+    if (editingFood != null) {
+        BackHandler { editingFoodId = null }
+        ManualFoodEntryScreen(
+            initialEntry = editingFood,
+            onReview = { food, servings ->
+                onEditFood(today, editingFood.id, food, servings)
+                todayLogged = loggedFoodOn(today)
+                editingFoodId = null
+            },
+            onCancel = { editingFoodId = null },
+            modifier = modifier
+        )
+        return
+    }
+    if (editingTrip != null) {
+        BackHandler { editingTripId = null }
+        TripReviewScreen(
+            initialMode = editingTrip.mode,
+            initialDistance = editingTrip.miles,
+            onSave = { mode, miles ->
+                onEditTrip(today, editingTrip.id, mode, miles)
+                todayTrips = tripsOn(today)
+                source = mode.reportSource
+                editingTripId = null
+            },
+            onCancel = { editingTripId = null },
+            modifier = modifier
+        )
+        return
+    }
+
     val usage = dailyUsage(todayLogged, todayTrips)
     val weekly = weeklyWithLoggedFood(loggedFoodOn, today, tripsOn)
     val timeOfDay = timeOfDayWithLoggedFood(todayLogged, todayTrips)
     BackHandler(enabled = page != ReportPage.Summary) { page = ReportPage.Summary }
     when (page) {
         ReportPage.Summary -> DailySummaryPage(
+            source = source,
+            onSourceChange = { source = it },
             usage = usage,
             todayLogged = todayLogged,
             todayTrips = todayTrips,
+            onRemoveFood = { id ->
+                onRemoveFood(today, id)
+                todayLogged = loggedFoodOn(today)
+            },
+            onRemoveTrip = { id ->
+                onRemoveTrip(today, id)
+                todayTrips = tripsOn(today)
+            },
+            onEditFood = { editingFoodId = it },
+            onEditTrip = { editingTripId = it },
             onWeeklyTrend = { page = ReportPage.Weekly },
             onDetailedReport = { page = ReportPage.Detail },
             onFoodLog = onFoodLog,
@@ -238,17 +308,20 @@ internal fun ReportScreen(
 
 @Composable
 private fun DailySummaryPage(
+    source: ReportSource,
+    onSourceChange: (ReportSource) -> Unit,
     usage: SourceKg,
     todayLogged: List<LoggedFood>,
     todayTrips: List<LoggedTrip>,
+    onRemoveFood: (String) -> Unit,
+    onRemoveTrip: (String) -> Unit,
+    onEditFood: (String) -> Unit,
+    onEditTrip: (String) -> Unit,
     onWeeklyTrend: () -> Unit,
     onDetailedReport: () -> Unit,
     onFoodLog: () -> Unit,
     modifier: Modifier
 ) {
-    var source by rememberSaveable {
-        mutableStateOf(todayTrips.lastOrNull()?.mode?.reportSource ?: ReportSource.Food)
-    }
     ReportPageColumn(modifier) {
         ScreenHeader(
             title = stringResource(R.string.report_summary_title),
@@ -283,9 +356,13 @@ private fun DailySummaryPage(
             )
             SourceDetailCard(
                 source = source,
-                onSourceChange = { source = it },
+                onSourceChange = onSourceChange,
                 todayLogged = todayLogged,
-                todayTrips = todayTrips
+                todayTrips = todayTrips,
+                onRemoveFood = onRemoveFood,
+                onRemoveTrip = onRemoveTrip,
+                onEditFood = onEditFood,
+                onEditTrip = onEditTrip
             )
             PrimaryReportButton(stringResource(R.string.report_view_weekly), onWeeklyTrend)
             SecondaryReportButton(stringResource(R.string.report_explore_detailed), onDetailedReport)
@@ -560,13 +637,18 @@ private fun SecondaryReportButton(text: String, onClick: () -> Unit) {
     }
 }
 
-/** Dropdown for Car, Public transit, or Food, with the details for the chosen source. */
+/** Shows the selected source and its logged entries. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SourceDetailCard(
     source: ReportSource,
     onSourceChange: (ReportSource) -> Unit,
     todayLogged: List<LoggedFood>,
-    todayTrips: List<LoggedTrip>
+    todayTrips: List<LoggedTrip>,
+    onRemoveFood: (String) -> Unit,
+    onRemoveTrip: (String) -> Unit,
+    onEditFood: (String) -> Unit,
+    onEditTrip: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     Card(
@@ -576,18 +658,24 @@ private fun SourceDetailCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     stringResource(R.string.report_details_title),
+                    modifier = Modifier.weight(1f),
                     color = ReportInk,
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp
                 )
                 Box {
                     OutlinedButton(onClick = { expanded = true }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.report_view_source, stringResource(source.labelRes)))
+                        Text(
+                            stringResource(R.string.report_view_source, stringResource(source.labelRes)),
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
                     }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         ReportSource.entries.forEach { option ->
@@ -603,7 +691,7 @@ private fun SourceDetailCard(
                 }
             }
             when (source) {
-                ReportSource.Food -> FoodDetails(todayLogged)
+                ReportSource.Food -> FoodDetails(todayLogged, onRemoveFood, onEditFood)
                 ReportSource.Car, ReportSource.Transit, ReportSource.Active -> {
                     val baselineKg = when (source) {
                         ReportSource.Car -> dailySample.car
@@ -613,7 +701,9 @@ private fun SourceDetailCard(
                     TripDetails(
                         name = stringResource(source.labelRes),
                         baselineKg = baselineKg,
-                        trips = todayTrips.filter { it.mode.reportSource == source }
+                        trips = todayTrips.filter { it.mode.reportSource == source },
+                        onRemove = onRemoveTrip,
+                        onEdit = onEditTrip
                     )
                 }
             }
@@ -623,7 +713,11 @@ private fun SourceDetailCard(
 
 /** Each item logged today, with its time and footprint, then the sample food baseline. */
 @Composable
-private fun FoodDetails(todayLogged: List<LoggedFood>) {
+private fun FoodDetails(
+    todayLogged: List<LoggedFood>,
+    onRemove: (String) -> Unit,
+    onEdit: (String) -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (todayLogged.isEmpty()) {
             Text(stringResource(R.string.report_food_none), color = ReportMuted, fontSize = 13.sp)
@@ -632,7 +726,9 @@ private fun FoodDetails(todayLogged: List<LoggedFood>) {
             DetailRow(
                 name = stringResource(item.labelRes),
                 detail = stringResource(R.string.report_logged_at, "%02d:00".format(item.hourOfDay)),
-                value = stringResource(R.string.food_report_footprint, footprintLabel(item.tenthsKg))
+                value = stringResource(R.string.food_report_footprint, footprintLabel(item.tenthsKg)),
+                onRemove = item.entry?.let { entry -> { onRemove(entry.id) } },
+                onEdit = item.entry?.let { entry -> { onEdit(entry.id) } }
             )
         }
         HorizontalDivider(color = ReportSoft)
@@ -645,7 +741,13 @@ private fun FoodDetails(todayLogged: List<LoggedFood>) {
 }
 
 @Composable
-private fun TripDetails(name: String, baselineKg: Double?, trips: List<LoggedTrip>) {
+private fun TripDetails(
+    name: String,
+    baselineKg: Double?,
+    trips: List<LoggedTrip>,
+    onRemove: (String) -> Unit,
+    onEdit: (String) -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (trips.isEmpty()) {
             Text(
@@ -658,7 +760,9 @@ private fun TripDetails(name: String, baselineKg: Double?, trips: List<LoggedTri
             DetailRow(
                 name = trip.mode.label,
                 detail = stringResource(R.string.report_trip_distance, trip.miles.stripTrailingZeros().toPlainString()),
-                value = stringResource(R.string.food_report_footprint, trip.footprintKg.stripTrailingZeros().toPlainString())
+                value = stringResource(R.string.food_report_footprint, trip.footprintKg.stripTrailingZeros().toPlainString()),
+                onRemove = { onRemove(trip.id) },
+                onEdit = { onEdit(trip.id) }
             )
         }
         if (baselineKg != null) {
@@ -672,16 +776,63 @@ private fun TripDetails(name: String, baselineKg: Double?, trips: List<LoggedTri
 }
 
 @Composable
-private fun DetailRow(name: String, detail: String?, value: String) {
+private fun DetailRow(
+    name: String,
+    detail: String?,
+    value: String,
+    onRemove: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null
+) {
+    var confirmRemoval by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(name, color = ReportInk, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             if (detail != null) Text(detail, color = ReportMuted, fontSize = 12.sp)
         }
         Text(value, color = ReportInk, fontSize = 14.sp)
+        if (onEdit != null) {
+            val editDescription = stringResource(R.string.food_edit_description_accessibility, name)
+            TextButton(onClick = onEdit) {
+                Text(
+                    stringResource(R.string.food_edit_action),
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = editDescription }
+                )
+            }
+        }
+        if (onRemove != null) {
+            val removeDescription = stringResource(R.string.food_report_remove_description, name)
+            IconButton(onClick = { confirmRemoval = true }) {
+                Text(
+                    text = "×",
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = removeDescription },
+                    color = Color(0xFFB3261E),
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+    if (confirmRemoval && onRemove != null) {
+        AlertDialog(
+            onDismissRequest = { confirmRemoval = false },
+            title = { Text(stringResource(R.string.report_remove_entry, name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRemoval = false
+                    onRemove()
+                }) {
+                    Text(stringResource(R.string.food_report_remove))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemoval = false }) {
+                    Text(stringResource(R.string.food_edit_cancel))
+                }
+            }
+        )
     }
 }
 
 private fun sharePercent(part: Double, total: Double): Int = Math.round(part / total * 100).toInt()
 
-private fun kgLabel(kg: Double): String = footprintLabel(Math.round(kg * 10).toInt())
+private fun kgLabel(kg: Double): String = footprintLabel(reportFootprintTenthsKg(kg))

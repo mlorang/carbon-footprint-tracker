@@ -35,8 +35,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -50,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -96,11 +100,10 @@ private fun foodLoggedOn(foodLog: FoodLogStore, date: Calendar): List<LoggedFood
     val hours = foodLog.loggedHoursOn(key)
     val fallbackHour = if (isToday) Calendar.getInstance().get(Calendar.HOUR_OF_DAY) else 12
     return foodLog.entriesOn(key).map { entry ->
-        LoggedFood(entry.footprintTenthsKg, hours[entry.id] ?: fallbackHour, entry.labelRes())
+        LoggedFood(entry.footprintTenthsKg, hours[entry.id] ?: fallbackHour, entry.labelRes(), entry)
     }
 }
 
-private const val SAMPLE_FOOTPRINT_KG = 26
 private val distancePattern = Regex("[0-9]*[.,]?[0-9]*")
 
 @Composable
@@ -110,13 +113,15 @@ private fun HomeScreen() {
     val context = LocalContext.current
     val tripLog = remember(context) { TripLogStore(context) }
     val foodLog = remember(context) { FoodLogStore(context) }
+    var todayTrips by remember(tripLog) { mutableStateOf(tripLog.tripsOn(Calendar.getInstance())) }
     var foodEntries by remember { mutableStateOf(foodLog.loadToday()) }
     var removedFoodEntry by remember { mutableStateOf(foodLog.removedToday()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        todayTrips = tripLog.tripsOn(Calendar.getInstance())
         foodEntries = foodLog.loadToday()
         removedFoodEntry = foodLog.removedToday()
     }
-    val footprintTenthsKg = SAMPLE_FOOTPRINT_KG * 10 + foodEntries.sumOf { it.footprintTenthsKg }
+    val footprintTenthsKg = reportFootprintTenthsKg(dailyUsage(foodEntries.sumOf { it.footprintTenthsKg }, todayTrips).total)
     val homeScrollState = rememberScrollState()
 
     BackHandler(enabled = screen != Screen.Home) {
@@ -140,6 +145,7 @@ private fun HomeScreen() {
                     Screen.LogTrip, Screen.TripReview -> HomeTab.Home
                 },
                 onTabSelected = {
+                    todayTrips = tripLog.tripsOn(Calendar.getInstance())
                     foodEntries = foodLog.loadToday()
                     removedFoodEntry = foodLog.removedToday()
                     screen = when (it) {
@@ -166,6 +172,23 @@ private fun HomeScreen() {
                     onFoodLog = { screen = Screen.FoodReport },
                     loggedFoodOn = { date -> foodLoggedOn(foodLog, date) },
                     tripsOn = tripLog::tripsOn,
+                    onRemoveFood = { date, id ->
+                        foodLog.remove(id, FoodLogStore.dayKey(date))
+                        foodEntries = foodLog.loadToday()
+                        removedFoodEntry = foodLog.removedToday()
+                    },
+                    onRemoveTrip = { date, id ->
+                        tripLog.remove(date, id)
+                        todayTrips = tripLog.tripsOn(Calendar.getInstance())
+                    },
+                    onEditFood = { date, id, food, servings ->
+                        foodLog.updateManual(id, food, servings, FoodLogStore.dayKey(date), allowScanned = true)
+                        foodEntries = foodLog.loadToday()
+                    },
+                    onEditTrip = { date, id, mode, miles ->
+                        tripLog.update(date, id, mode, miles)
+                        todayTrips = tripLog.tripsOn(Calendar.getInstance())
+                    },
                     modifier = Modifier.padding(innerPadding)
                 )
                 return@Scaffold
@@ -209,14 +232,15 @@ private fun HomeScreen() {
             }
             Screen.TripReview -> {
                 TripReviewScreen(
-                    transportMode = transportMode,
-                    onLogTrip = { miles, footprint ->
+                    initialMode = transportMode,
+                    onSave = { mode, miles ->
                         if (screen == Screen.TripReview) {
-                            tripLog.add(transportMode, miles, footprint)
+                            tripLog.add(mode, miles)
+                            todayTrips = tripLog.tripsOn(Calendar.getInstance())
                             screen = Screen.Report
                         }
                     },
-                    onChangeTransportMode = { screen = Screen.LogTrip },
+                    onCancel = { screen = Screen.LogTrip },
                     modifier = Modifier.padding(innerPadding)
                 )
                 return@Scaffold
@@ -253,13 +277,19 @@ private fun HomeScreen() {
 }
 
 @Composable
-private fun TripReviewScreen(
-    transportMode: TransportMode,
-    onLogTrip: (BigDecimal, BigDecimal) -> Unit,
-    onChangeTransportMode: () -> Unit,
-    modifier: Modifier = Modifier
+internal fun TripReviewScreen(
+    initialMode: TransportMode,
+    onSave: (TransportMode, BigDecimal) -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+    initialDistance: BigDecimal? = null
 ) {
-    var distanceInput by rememberSaveable(transportMode) { mutableStateOf("") }
+    val editing = initialDistance != null
+    var transportMode by rememberSaveable(initialMode) { mutableStateOf(initialMode) }
+    var modeMenuExpanded by remember { mutableStateOf(false) }
+    var distanceInput by rememberSaveable(initialMode, initialDistance) {
+        mutableStateOf(initialDistance?.stripTrailingZeros()?.toPlainString().orEmpty())
+    }
     val distanceMiles = distanceInput.replace(',', '.').toBigDecimalOrNull()
     val footprintKg = distanceMiles?.multiply(transportMode.kgCo2ePerMile)
     val estimatedFootprint = footprintKg?.stripTrailingZeros()?.toPlainString() ?: "—"
@@ -281,7 +311,7 @@ private fun TripReviewScreen(
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "Review trip",
+            text = if (editing) stringResource(R.string.report_edit_trip) else "Review trip",
             color = Color(0xFF142822),
             fontSize = 28.sp,
             lineHeight = 34.sp,
@@ -307,12 +337,34 @@ private fun TripReviewScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Transport mode", color = Color(0xFF435E53), fontSize = 14.sp)
-                    Text(
-                        text = transportMode.label,
-                        color = Color(0xFF142822),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    if (editing) {
+                        Box {
+                            OutlinedButton(onClick = { modeMenuExpanded = true }) {
+                                Text("${transportMode.label} ▾")
+                            }
+                            DropdownMenu(
+                                expanded = modeMenuExpanded,
+                                onDismissRequest = { modeMenuExpanded = false }
+                            ) {
+                                TransportMode.entries.forEach { mode ->
+                                    DropdownMenuItem(
+                                        text = { Text(mode.label) },
+                                        onClick = {
+                                            transportMode = mode
+                                            modeMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = transportMode.label,
+                            color = Color(0xFF142822),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
                 OutlinedTextField(
                     value = distanceInput,
@@ -354,7 +406,7 @@ private fun TripReviewScreen(
         Button(
             onClick = {
                 if (canLogTrip) {
-                    onLogTrip(distanceMiles, footprintKg)
+                    onSave(transportMode, distanceMiles)
                 }
             },
             enabled = canLogTrip,
@@ -362,10 +414,10 @@ private fun TripReviewScreen(
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF17654F))
         ) {
-            Text("Log trip", fontWeight = FontWeight.Bold)
+            Text(if (editing) stringResource(R.string.food_edit_save) else "Log trip", fontWeight = FontWeight.Bold)
         }
         Button(
-            onClick = onChangeTransportMode,
+            onClick = onCancel,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
@@ -373,7 +425,7 @@ private fun TripReviewScreen(
                 contentColor = Color(0xFF17654F)
             )
         ) {
-            Text("Change transport mode", fontWeight = FontWeight.Bold)
+            Text(if (editing) stringResource(R.string.food_edit_cancel) else "Change transport mode", fontWeight = FontWeight.Bold)
         }
     }
 }
