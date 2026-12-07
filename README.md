@@ -39,6 +39,13 @@ serving count, then tap **Save changes** to update the existing entry and totals
 and do not create a second entry. Photo entries keep their sample scan estimate
 and do not have an Edit action.
 
+## Leaderboard
+
+Open **Ranks** in the bottom bar, or **View full leaderboard** on Home, to see your
+rank, the gap to the next friend, and the full list. The lowest footprint ranks
+first, and equal footprints share a rank. Home shows five rows and always includes
+yours. Friends and their footprints are sample data.
+
 ## Checks
 
 ```sh
