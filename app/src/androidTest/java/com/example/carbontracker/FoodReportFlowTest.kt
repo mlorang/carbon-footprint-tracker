@@ -303,4 +303,22 @@ class FoodReportFlowTest {
         day = "2026-12-05"
         assertEquals(listOf(original), store.loadToday())
     }
+
+    @Test
+    fun leaderboardOpensFromTabAndHomeAndRanksLoggedFood() {
+        compose.onNodeWithText("Ranks").performClick()
+        compose.onNodeWithText("3 of 8").assertIsDisplayed()
+        compose.onNodeWithText("4 kg CO₂e more than Maya R.").assertIsDisplayed()
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("YOUR FOOTPRINT TODAY").assertIsDisplayed()
+
+        val store = FoodLogStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        store.add(FoodEntry("sandwiches", false, SampleFood.Sandwich, 9))
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("View full leaderboard").performScrollTo().performClick()
+        compose.onNodeWithText("7 of 8").assertIsDisplayed()
+        compose.onNodeWithText("1.8 kg CO₂e more than Leo D.").assertIsDisplayed()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Leaderboard").assertIsDisplayed()
+    }
 }
