@@ -83,7 +83,11 @@
     <string name="report_food_none">Nothing logged today yet.</string>
     <string name="report_logged_at">Logged at %1$s</string>
     <string name="report_food_baseline">Sample food baseline</string>
-    <string name="report_trips_none">Trips aren’t saved yet, so this is a sample estimate.</string>
+    <string name="report_source_active">Walk and bike</string>
+    <string name="report_active_trips_none">No walking or biking trips logged today.</string>
+    <string name="report_trip_distance">%1$s mi</string>
+    <string name="report_trip_baseline">%1$s sample baseline</string>
+    <string name="report_trips_none">No trips logged today. This is a sample estimate.</string>
     <string name="food_scan_time_of_day">Time of day</string>
     <string name="report_sample_notice">Figures are sample estimates for this demo.</string>
     <string name="leaderboard_title">Leaderboard</string>
