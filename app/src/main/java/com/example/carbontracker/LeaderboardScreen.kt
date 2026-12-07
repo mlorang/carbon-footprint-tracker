@@ -119,11 +119,6 @@ internal fun LeaderboardScreen(footprintTenthsKg: Int, modifier: Modifier = Modi
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 ranked.forEach { LeaderboardRow(it, minHeight = 48.dp) }
             }
-            Text(
-                stringResource(R.string.leaderboard_sample_notice),
-                color = Color(0xFF435E53),
-                fontSize = 13.sp
-            )
         }
     }
 }
