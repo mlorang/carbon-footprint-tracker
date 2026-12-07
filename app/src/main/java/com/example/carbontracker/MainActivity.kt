@@ -87,7 +87,7 @@ private enum class HomeTab(val label: String, val icon: Int) {
     Ranks("Ranks", R.drawable.ic_tab_ranks)
 }
 
-private enum class Screen { Home, FoodScan, Report, FoodReport, LogTrip, Car }
+private enum class Screen { Home, FoodScan, Report, FoodReport, LogTrip, Car, Leaderboard }
 
 /** Food confirmed on [date], with the hour each item was logged. Items without a saved hour count as midday (or now, for today). */
 private fun foodLoggedOn(foodLog: FoodLogStore, date: Calendar): List<LoggedFood> {
@@ -119,11 +119,6 @@ private fun HomeScreen() {
     val homeScrollState = rememberScrollState()
 
     BackHandler(enabled = screen != Screen.Home) {
-        when (screen) {
-            Screen.FoodScan, Screen.Report -> selectedTab = HomeTab.Home
-            Screen.FoodReport -> selectedTab = HomeTab.Report
-            else -> Unit
-        }
         screen = when (screen) {
             Screen.Car -> Screen.LogTrip
             Screen.FoodReport -> Screen.Report
@@ -140,7 +135,8 @@ private fun HomeScreen() {
                     Screen.Home -> HomeTab.Home
                     Screen.FoodScan -> HomeTab.Scan
                     Screen.Report, Screen.FoodReport -> HomeTab.Report
-                    Screen.LogTrip, Screen.Car -> HomeTab.Report
+                    Screen.Leaderboard -> HomeTab.Ranks
+                    Screen.LogTrip, Screen.Car -> HomeTab.Home
                 },
                 onTabSelected = {
                     foodEntries = foodLog.loadToday()
@@ -148,6 +144,7 @@ private fun HomeScreen() {
                     screen = when (it) {
                         HomeTab.Scan -> Screen.FoodScan
                         HomeTab.Report -> Screen.Report
+                        HomeTab.Ranks -> Screen.Leaderboard
                         else -> Screen.Home
                     }
                 }
