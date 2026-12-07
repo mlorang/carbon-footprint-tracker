@@ -7,7 +7,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,7 +48,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
@@ -88,25 +86,14 @@ private enum class HomeTab(val label: String, val icon: Int) {
     Ranks("Ranks", R.drawable.ic_tab_ranks)
 }
 
-private enum class Screen { Home, FoodScan, FoodReport, LogTrip, Car }
+private enum class Screen { Home, FoodScan, FoodReport, Leaderboard, LogTrip, Car }
 
 private const val SAMPLE_FOOTPRINT_KG = 26
 private val carKgCo2ePerMile = BigDecimal("0.3")
 private val distancePattern = Regex("[0-9]*[.,]?[0-9]*")
 
-private data class LeaderboardEntry(val name: String, val footprintTenthsKg: Int)
-
-private val sampleLeaderboard = listOf(
-    LeaderboardEntry("Jeff M.", 180),
-    LeaderboardEntry("Maya R.", 220),
-    LeaderboardEntry("You", SAMPLE_FOOTPRINT_KG * 10),
-    LeaderboardEntry("Sam T.", 270),
-    LeaderboardEntry("Ari L.", 300)
-)
-
 @Composable
 private fun HomeScreen() {
-    var selectedTab by rememberSaveable { mutableStateOf(HomeTab.Home) }
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
     val context = LocalContext.current
     val foodLog = remember(context) { FoodLogStore(context) }
@@ -116,10 +103,10 @@ private fun HomeScreen() {
         foodEntries = foodLog.loadToday()
         removedFoodEntry = foodLog.removedToday()
     }
+    val footprintTenthsKg = SAMPLE_FOOTPRINT_KG * 10 + foodEntries.sumOf { it.footprintTenthsKg }
     val homeScrollState = rememberScrollState()
 
     BackHandler(enabled = screen != Screen.Home) {
-        if (screen == Screen.FoodScan || screen == Screen.FoodReport) selectedTab = HomeTab.Home
         screen = if (screen == Screen.Car) Screen.LogTrip else Screen.Home
     }
 
@@ -129,9 +116,10 @@ private fun HomeScreen() {
         bottomBar = {
             HomeBottomBar(
                 selectedTab = when (screen) {
-                    Screen.Home -> selectedTab
+                    Screen.Home -> HomeTab.Home
                     Screen.FoodScan -> HomeTab.Scan
                     Screen.FoodReport -> HomeTab.Report
+                    Screen.Leaderboard -> HomeTab.Ranks
                     Screen.LogTrip, Screen.Car -> HomeTab.Report
                 },
                 onTabSelected = {
@@ -140,9 +128,9 @@ private fun HomeScreen() {
                     screen = when (it) {
                         HomeTab.Scan -> Screen.FoodScan
                         HomeTab.Report -> Screen.FoodReport
-                        else -> Screen.Home
+                        HomeTab.Ranks -> Screen.Leaderboard
+                        HomeTab.Home -> Screen.Home
                     }
-                    selectedTab = it
                 }
             )
         }
@@ -176,6 +164,13 @@ private fun HomeScreen() {
                 )
                 return@Scaffold
             }
+            Screen.Leaderboard -> {
+                LeaderboardScreen(
+                    footprintTenthsKg = footprintTenthsKg,
+                    modifier = Modifier.padding(innerPadding)
+                )
+                return@Scaffold
+            }
             Screen.LogTrip -> {
                 LogTripScreen(
                     onCarClick = { screen = Screen.Car },
@@ -197,26 +192,24 @@ private fun HomeScreen() {
         BoxWithConstraints(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
             // Distribute surplus height across the card, buttons, and rows.
             val extraHeight = (maxHeight - 630.dp).coerceAtLeast(0.dp) /
-                (sampleLeaderboard.size + 5)
+                (HOME_LEADERBOARD_SIZE + 5)
 
             Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(homeScrollState)
             ) {
                 HomeHeader()
                 FootprintSection(
-                    footprintKg = footprintLabel(
-                        SAMPLE_FOOTPRINT_KG * 10 + foodEntries.sumOf { it.footprintTenthsKg }
-                    ),
+                    footprintKg = footprintLabel(footprintTenthsKg),
                     extraHeight = extraHeight,
                     onScanFood = { screen = Screen.FoodScan },
                     onLogTrip = { screen = Screen.LogTrip },
                     modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp)
                 )
                 FriendsLeaderboard(
-                    footprintTenthsKg = SAMPLE_FOOTPRINT_KG * 10 + foodEntries.sumOf { it.footprintTenthsKg },
+                    footprintTenthsKg = footprintTenthsKg,
                     extraHeight = extraHeight,
                     onJeffClick = {},
-                    onViewAllClick = {},
+                    onViewAllClick = { screen = Screen.Leaderboard },
                     modifier = Modifier.padding(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 4.dp)
                 )
             }
@@ -412,42 +405,13 @@ private fun FriendsLeaderboard(
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            sampleLeaderboard.map {
-                if (it.name == "You") it.copy(footprintTenthsKg = footprintTenthsKg) else it
-            }.sortedBy { it.footprintTenthsKg }.forEachIndexed { index, entry ->
-                val isJeff = entry.name == "Jeff M."
-                val rowModifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(if (entry.name == "You") paleGreen else Color.White)
-
-                Row(
-                    modifier = rowModifier
-                        .then(if (isJeff) Modifier.clickable(role = Role.Button, onClick = onJeffClick) else Modifier)
-                        .heightIn(min = 40.dp + extraHeight)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            homeLeaderboard(rankedLeaderboard(footprintTenthsKg)).forEach { ranked ->
+                val isJeff = ranked.entry.name == "Jeff M."
+                LeaderboardRow(
+                    ranked = ranked,
+                    minHeight = 40.dp + extraHeight,
+                    onClick = if (isJeff) onJeffClick else null
                 ) {
-                    Text(
-                        text = (index + 1).toString().padStart(2, '0'),
-                        modifier = Modifier.width(36.dp),
-                        color = green,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = entry.name,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        color = darkGreen,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${footprintLabel(entry.footprintTenthsKg)} kg CO₂e",
-                        color = Color(0xFF435E53),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
                     Box(
                         modifier = Modifier.width(40.dp),
                         contentAlignment = Alignment.CenterEnd
