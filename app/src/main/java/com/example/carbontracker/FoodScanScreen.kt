@@ -24,6 +24,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +38,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,16 +69,21 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.util.Calendar
 import java.util.UUID
 
 @Composable
 internal fun FoodScanScreen(
-    onAddToReport: (FoodEntry) -> Unit,
+    onAddToReport: (FoodEntry, Int) -> Unit,
     onViewReport: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    // Defaults to the time bucket for the current hour; the user can pick another.
+    var timeBucket by rememberSaveable {
+        mutableStateOf(timeBucketIndex(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)))
+    }
     var showCamera by rememberSaveable { mutableStateOf(false) }
     var reviewDefault by rememberSaveable { mutableStateOf(false) }
     var showManualEntry by rememberSaveable { mutableStateOf(false) }
@@ -247,10 +258,11 @@ internal fun FoodScanScreen(
                 )) else Text(stringResource(
                     if (reviewDefault) R.string.food_scan_default_estimate else R.string.food_scan_capture_estimate
                 ))
+                TimeOfDayPicker(selected = timeBucket, onSelect = { timeBucket = it })
                 Button(
                     onClick = {
                         if (!entryAdded) {
-                            onAddToReport(reviewedEntry)
+                            onAddToReport(reviewedEntry, timeBucketStartHours[timeBucket])
                             addedTenthsKg = reviewedEntry.footprintTenthsKg
                             entryAdded = true
                             capturedPhoto = null
@@ -310,6 +322,32 @@ internal fun FoodScanScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(stringResource(R.string.manual_food_enter))
+                }
+            }
+        }
+    }
+}
+
+/** Dropdown for the time of day a scanned food is logged under. Options match the Report's time buckets. */
+@Composable
+private fun TimeOfDayPicker(selected: Int, onSelect: (Int) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.food_scan_time_of_day))
+        Spacer(Modifier.width(8.dp))
+        Box {
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(timeBucketLabel(selected))
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                timeBucketStartHours.indices.forEach { index ->
+                    DropdownMenuItem(
+                        text = { Text(timeBucketLabel(index)) },
+                        onClick = {
+                            onSelect(index)
+                            expanded = false
+                        }
+                    )
                 }
             }
         }

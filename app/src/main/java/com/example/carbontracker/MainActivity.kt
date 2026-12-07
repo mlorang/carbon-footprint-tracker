@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carbontracker.ui.theme.CarbonTrackerTheme
 import java.math.BigDecimal
+import java.util.Calendar
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 
@@ -88,7 +89,18 @@ private enum class HomeTab(val label: String, val icon: Int) {
     Ranks("Ranks", R.drawable.ic_tab_ranks)
 }
 
-private enum class Screen { Home, FoodScan, FoodReport, LogTrip, Car }
+private enum class Screen { Home, FoodScan, Report, FoodReport, LogTrip, Car }
+
+/** Food confirmed on [date], with the hour each item was logged. Items without a saved hour count as midday (or now, for today). */
+private fun foodLoggedOn(foodLog: FoodLogStore, date: Calendar): List<LoggedFood> {
+    val key = FoodLogStore.dayKey(date)
+    val isToday = key == FoodLogStore.dayKey(Calendar.getInstance())
+    val hours = foodLog.loggedHoursOn(key)
+    val fallbackHour = if (isToday) Calendar.getInstance().get(Calendar.HOUR_OF_DAY) else 12
+    return foodLog.entriesOn(key).map { entry ->
+        LoggedFood(entry.footprintTenthsKg, hours[entry.id] ?: fallbackHour, entry.labelRes())
+    }
+}
 
 private const val SAMPLE_FOOTPRINT_KG = 26
 private val carKgCo2ePerMile = BigDecimal("0.3")
@@ -119,8 +131,16 @@ private fun HomeScreen() {
     val homeScrollState = rememberScrollState()
 
     BackHandler(enabled = screen != Screen.Home) {
-        if (screen == Screen.FoodScan || screen == Screen.FoodReport) selectedTab = HomeTab.Home
-        screen = if (screen == Screen.Car) Screen.LogTrip else Screen.Home
+        when (screen) {
+            Screen.FoodScan, Screen.Report -> selectedTab = HomeTab.Home
+            Screen.FoodReport -> selectedTab = HomeTab.Report
+            else -> Unit
+        }
+        screen = when (screen) {
+            Screen.Car -> Screen.LogTrip
+            Screen.FoodReport -> Screen.Report
+            else -> Screen.Home
+        }
     }
 
     Scaffold(
@@ -131,7 +151,7 @@ private fun HomeScreen() {
                 selectedTab = when (screen) {
                     Screen.Home -> selectedTab
                     Screen.FoodScan -> HomeTab.Scan
-                    Screen.FoodReport -> HomeTab.Report
+                    Screen.Report, Screen.FoodReport -> HomeTab.Report
                     Screen.LogTrip, Screen.Car -> HomeTab.Report
                 },
                 onTabSelected = {
@@ -139,7 +159,7 @@ private fun HomeScreen() {
                     removedFoodEntry = foodLog.removedToday()
                     screen = when (it) {
                         HomeTab.Scan -> Screen.FoodScan
-                        HomeTab.Report -> Screen.FoodReport
+                        HomeTab.Report -> Screen.Report
                         else -> Screen.Home
                     }
                     selectedTab = it
@@ -150,8 +170,16 @@ private fun HomeScreen() {
         when (screen) {
             Screen.FoodScan -> {
                 FoodScanScreen(
-                    onAddToReport = { entry -> foodEntries = foodLog.add(entry) },
+                    onAddToReport = { entry, hour -> foodEntries = foodLog.add(entry, hour) },
                     onViewReport = { screen = Screen.FoodReport },
+                    modifier = Modifier.padding(innerPadding)
+                )
+                return@Scaffold
+            }
+            Screen.Report -> {
+                ReportScreen(
+                    onFoodLog = { screen = Screen.FoodReport },
+                    loggedFoodOn = { date -> foodLoggedOn(foodLog, date) },
                     modifier = Modifier.padding(innerPadding)
                 )
                 return@Scaffold
