@@ -108,4 +108,14 @@
     <string name="leaderboard_gap">%1$s kg CO₂e more than %2$s</string>
     <string name="leaderboard_lowest">You have the lowest footprint today.</string>
     <string name="leaderboard_sample_notice">Friends and their footprints are sample data. Your total is a 26 kg CO₂e sample baseline plus the food you logged today.</string>
+    <string name="jeff_footprint_title">Jeff M.’s footprint</string>
+    <string name="jeff_shared_today">Shared activity · Today</string>
+    <string name="jeff_shared_week">Shared activity · This week</string>
+    <string name="jeff_shared_month">Shared activity · This month</string>
+    <string name="jeff_period_day">Day</string>
+    <string name="jeff_period_week">Week</string>
+    <string name="jeff_period_month">Month</string>
+    <string name="jeff_weekly_total">WEEKLY TOTAL</string>
+    <string name="jeff_monthly_total">MONTHLY TOTAL</string>
+    <string name="jeff_back_to_rankings">Back to rankings</string>
 </resources>
