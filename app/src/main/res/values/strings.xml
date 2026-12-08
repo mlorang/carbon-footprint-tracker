@@ -1,5 +1,18 @@
 <resources>
     <string name="app_name">Carbon Tracker</string>
+    <string name="settings_title">Settings</string>
+    <string name="vehicle_settings_description">Set the default vehicle for car trip estimates.</string>
+    <string name="vehicle_name">Vehicle nickname</string>
+    <string name="vehicle_fuel">Fuel type</string>
+    <string name="vehicle_gasoline">Gasoline</string>
+    <string name="vehicle_diesel">Diesel</string>
+    <string name="vehicle_mpg">Fuel economy (US MPG)</string>
+    <string name="vehicle_save">Save default vehicle</string>
+    <string name="vehicle_clear">Use generic car estimate</string>
+    <string name="vehicle_generic">Using a generic car estimate</string>
+    <string name="vehicle_using">Vehicle: %1$s · estimated tailpipe CO₂</string>
+    <string name="vehicle_use_generic">Use generic estimate for this trip</string>
+    <string name="vehicle_use_default">Use my default vehicle for this trip</string>
     <string name="food_scan_title">Food scan</string>
     <string name="food_scan_description">Estimate the footprint of a food item.</string>
     <string name="food_scan_protein_bar">Partially unwrapped chocolate protein bar</string>

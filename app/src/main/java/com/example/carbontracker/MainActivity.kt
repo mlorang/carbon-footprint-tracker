@@ -43,6 +43,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -66,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carbontracker.ui.theme.CarbonTrackerTheme
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.Calendar
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -92,7 +94,7 @@ private enum class HomeTab(val label: String, val icon: Int) {
     Ranks("Ranks", R.drawable.ic_tab_ranks)
 }
 
-private enum class Screen { Home, FoodScan, Report, FoodReport, LogTrip, TripReview, Leaderboard }
+private enum class Screen { Home, FoodScan, Report, FoodReport, LogTrip, TripReview, Leaderboard, Settings }
 
 /** Food confirmed on [date], with the hour each item was logged. Items without a saved hour count as midday (or now, for today). */
 private fun foodLoggedOn(foodLog: FoodLogStore, date: Calendar): List<LoggedFood> {
@@ -115,6 +117,8 @@ private fun HomeScreen() {
     var transportMode by rememberSaveable { mutableStateOf(TransportMode.Car) }
     val context = LocalContext.current
     val tripLog = remember(context) { TripLogStore(context) }
+    val vehicleSettings = remember(context) { VehicleSettingsStore(context) }
+    var vehicle by remember(vehicleSettings) { mutableStateOf(vehicleSettings.load()) }
     val foodLog = remember(context) { FoodLogStore(context) }
     var todayTrips by remember(tripLog) { mutableStateOf(tripLog.tripsOn(Calendar.getInstance())) }
     var foodEntries by remember { mutableStateOf(foodLog.loadToday()) }
@@ -145,7 +149,7 @@ private fun HomeScreen() {
                     Screen.FoodScan -> HomeTab.Scan
                     Screen.Report, Screen.FoodReport -> HomeTab.Report
                     Screen.Leaderboard -> HomeTab.Ranks
-                    Screen.LogTrip, Screen.TripReview -> HomeTab.Home
+                    Screen.LogTrip, Screen.TripReview, Screen.Settings -> HomeTab.Home
                 },
                 onTabSelected = {
                     todayTrips = tripLog.tripsOn(Calendar.getInstance())
@@ -165,6 +169,18 @@ private fun HomeScreen() {
         }
     ) { innerPadding ->
         when (screen) {
+            Screen.Settings -> {
+                VehicleSettingsScreen(
+                    vehicle = vehicle,
+                    onSave = {
+                        vehicleSettings.save(it)
+                        vehicle = it
+                        screen = Screen.Home
+                    },
+                    modifier = Modifier.padding(innerPadding)
+                )
+                return@Scaffold
+            }
             Screen.FoodScan -> {
                 key(tabDemoScan) {
                     FoodScanScreen(
@@ -253,9 +269,10 @@ private fun HomeScreen() {
             Screen.TripReview -> {
                 TripReviewScreen(
                     initialMode = transportMode,
-                    onSave = { mode, miles ->
+                    vehicle = vehicle,
+                    onSave = { mode, miles, selectedVehicle ->
                         if (screen == Screen.TripReview) {
-                            tripLog.add(mode, miles)
+                            tripLog.add(mode, miles, selectedVehicle)
                             todayTrips = tripLog.tripsOn(Calendar.getInstance())
                             screen = Screen.Report
                         }
@@ -276,7 +293,15 @@ private fun HomeScreen() {
             Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(homeScrollState)
             ) {
-                HomeHeader()
+                Box(Modifier.fillMaxWidth()) {
+                    HomeHeader(Modifier.padding(end = 96.dp))
+                    TextButton(
+                        onClick = { screen = Screen.Settings },
+                        modifier = Modifier.align(Alignment.TopEnd).padding(end = 8.dp)
+                    ) {
+                        Text(stringResource(R.string.settings_title))
+                    }
+                }
                 FootprintSection(
                     footprintKg = footprintLabel(footprintTenthsKg),
                     extraHeight = extraHeight,
@@ -299,10 +324,13 @@ private fun HomeScreen() {
 @Composable
 internal fun TripReviewScreen(
     initialMode: TransportMode,
-    onSave: (TransportMode, BigDecimal) -> Unit,
+    onSave: (TransportMode, BigDecimal, VehicleProfile?) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
-    initialDistance: BigDecimal? = null
+    initialDistance: BigDecimal? = null,
+    vehicle: VehicleProfile? = null,
+    savedVehicleName: String? = null,
+    savedCarRate: BigDecimal? = null
 ) {
     val editing = initialDistance != null
     var transportMode by rememberSaveable(initialMode) { mutableStateOf(initialMode) }
@@ -311,8 +339,22 @@ internal fun TripReviewScreen(
         mutableStateOf(initialDistance?.stripTrailingZeros()?.toPlainString().orEmpty())
     }
     val distanceMiles = distanceInput.replace(',', '.').toBigDecimalOrNull()
-    val footprintKg = distanceMiles?.multiply(transportMode.kgCo2ePerMile)
-    val estimatedFootprint = footprintKg?.stripTrailingZeros()?.toPlainString() ?: "—"
+    var useDefaultVehicle by rememberSaveable { mutableStateOf(true) }
+    val selectedVehicle = vehicle?.takeIf { transportMode == TransportMode.Car && useDefaultVehicle }
+    val rate = if (transportMode == TransportMode.Car) {
+        selectedVehicle?.kgPerMile ?: savedCarRate ?: transportMode.kgCo2ePerMile
+    } else {
+        transportMode.kgCo2ePerMile
+    }
+    val footprintKg = distanceMiles?.multiply(rate)
+    val usesCustomCarRate = transportMode == TransportMode.Car &&
+        (selectedVehicle != null || savedCarRate != null)
+    val displayFootprintKg = if (usesCustomCarRate) {
+        footprintKg?.setScale(2, RoundingMode.HALF_UP)
+    } else {
+        footprintKg
+    }
+    val estimatedFootprint = displayFootprintKg?.stripTrailingZeros()?.toPlainString() ?: "—"
     val canLogTrip = distanceMiles != null && distanceMiles.signum() > 0 &&
         footprintKg != null && footprintKg.toDouble().isFinite()
 
@@ -342,6 +384,20 @@ internal fun TripReviewScreen(
             color = Color(0xFF435E53),
             fontSize = 13.sp
         )
+        if (transportMode == TransportMode.Car) {
+            val vehicleName = selectedVehicle?.name ?: savedVehicleName
+            Text(
+                if (vehicleName == null) stringResource(R.string.vehicle_generic)
+                else stringResource(R.string.vehicle_using, vehicleName)
+            )
+            if (vehicle != null) {
+                TextButton(onClick = { useDefaultVehicle = !useDefaultVehicle }) {
+                    Text(stringResource(
+                        if (useDefaultVehicle) R.string.vehicle_use_generic else R.string.vehicle_use_default
+                    ))
+                }
+            }
+        }
 
         Card(
             modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
@@ -426,7 +482,7 @@ internal fun TripReviewScreen(
         Button(
             onClick = {
                 if (canLogTrip) {
-                    onSave(transportMode, distanceMiles)
+                    onSave(transportMode, distanceMiles, selectedVehicle)
                 }
             },
             enabled = canLogTrip,

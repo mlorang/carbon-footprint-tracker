@@ -242,7 +242,9 @@ internal fun ReportScreen(
         TripReviewScreen(
             initialMode = editingTrip.mode,
             initialDistance = editingTrip.miles,
-            onSave = { mode, miles ->
+            savedVehicleName = editingTrip.vehicleName,
+            savedCarRate = editingTrip.carRate,
+            onSave = { mode, miles, _ ->
                 onEditTrip(today, editingTrip.id, mode, miles)
                 todayTrips = tripsOn(today)
                 source = mode.reportSource
