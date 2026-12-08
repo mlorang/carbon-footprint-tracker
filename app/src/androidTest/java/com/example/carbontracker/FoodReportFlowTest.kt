@@ -39,7 +39,7 @@ class FoodReportFlowTest {
     @Test
     fun confirmedDefaultAppearsInReportAndSurvivesRecreation() {
         compose.onNodeWithText("Scan food").performClick()
-        compose.onNodeWithText("Use default").performScrollTo().performClick()
+        compose.onNodeWithText("Demo scan").performScrollTo().performClick()
         compose.onNodeWithText("Add to report").performScrollTo().performClick()
         compose.onNodeWithText("Entry added").assertIsDisplayed()
         compose.onNodeWithText("View report").performClick()
@@ -49,6 +49,67 @@ class FoodReportFlowTest {
         compose.onNodeWithText("Protein bar · default photo").assertIsDisplayed()
         compose.onNodeWithText("Home").performClick()
         compose.onAllNodesWithText("26.7 kg CO₂e").assertCountEquals(2)
+    }
+
+    @Test
+    fun scanReviewCanCorrectServingsAndUndoTheSavedEntry() {
+        compose.onNodeWithText("Scan").performClick()
+        compose.onNodeWithText("Demo scan").performScrollTo().performClick()
+        compose.onNodeWithText("Change food").performScrollTo().performClick()
+        compose.onNodeWithText("Apple").performClick()
+        compose.onNodeWithText("Servings: 1").performScrollTo().performClick()
+        compose.onNodeWithText("2").performClick()
+        compose.onNodeWithText("Sample estimate · 0.2 kg CO₂e").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Add to report").performScrollTo().performClick()
+        compose.onNodeWithText("Apple added to", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Undo").performScrollTo().performClick()
+        compose.onNodeWithText("Add to report").performScrollTo().assertIsDisplayed()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assertEquals(emptyList<FoodEntry>(), FoodLogStore(context).loadToday())
+    }
+
+    @Test
+    fun tappingScanTabChangesThePreviewAndReviewsTheVisibleFood() {
+        val scanTab = compose.onNodeWithText("Scan")
+        scanTab.performClick()
+        compose.onNodeWithContentDescription("Partially unwrapped chocolate protein bar").assertIsDisplayed()
+        scanTab.performClick()
+        compose.onNodeWithContentDescription("Apple").assertIsDisplayed()
+        compose.onNodeWithText("Demo scan").performScrollTo().performClick()
+        compose.onNodeWithText("Sample estimate · 0.1 kg CO₂e").performScrollTo().assertIsDisplayed()
+        scanTab.performClick()
+        compose.onNodeWithContentDescription("Turkey sandwich").assertIsDisplayed()
+        compose.onNodeWithText("Food scan").assertIsDisplayed()
+    }
+
+    @Test
+    fun demoScansCyclePhotosAndEstimatesAndSaveTheSelectedFood() {
+        compose.onNodeWithText("Scan").performClick()
+        compose.onNodeWithText("Demo scan").performScrollTo().performClick()
+        val results = listOf(
+            "Partially unwrapped chocolate protein bar" to "0.7",
+            "Apple" to "0.1",
+            "Turkey sandwich" to "1.2",
+            "Lentil bowl" to "0.4",
+            "Chicken tacos" to "1.8",
+            "Beef cheeseburger" to "4.5",
+            "Salmon plate" to "2.6",
+            "Margherita pizza slice" to "0.9"
+        )
+        for ((photo, estimate) in results) {
+            compose.onNodeWithContentDescription(photo).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Sample estimate · $estimate kg CO₂e").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Scan again").performScrollTo().performClick()
+        }
+        compose.onNodeWithContentDescription(results.first().first).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Scan again").performScrollTo().performClick()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithContentDescription("Apple").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Add to report").performScrollTo().performClick()
+        compose.onNodeWithText("View report").performClick()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Apple").assertIsDisplayed()
+        compose.onNodeWithText("Sample estimate · 0.1 kg CO₂e").assertIsDisplayed()
     }
 
     @Test
@@ -97,7 +158,7 @@ class FoodReportFlowTest {
     @Test
     fun leavingReviewWithoutConfirmingDoesNotLogFood() {
         compose.onNodeWithText("Scan").performClick()
-        compose.onNodeWithText("Use default").performScrollTo().performClick()
+        compose.onNodeWithText("Demo scan").performScrollTo().performClick()
         compose.onNodeWithText("Back to scan").performScrollTo().performClick()
         compose.onNodeWithText("Report").performClick()
         compose.onNodeWithText("View food log").performClick()
