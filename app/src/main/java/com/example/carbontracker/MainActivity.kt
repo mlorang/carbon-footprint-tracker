@@ -67,7 +67,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carbontracker.ui.theme.CarbonTrackerTheme
 import java.math.BigDecimal
-import java.math.RoundingMode
 import java.util.Calendar
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -341,20 +340,10 @@ internal fun TripReviewScreen(
     val distanceMiles = distanceInput.replace(',', '.').toBigDecimalOrNull()
     var useDefaultVehicle by rememberSaveable { mutableStateOf(true) }
     val selectedVehicle = vehicle?.takeIf { transportMode == TransportMode.Car && useDefaultVehicle }
-    val rate = if (transportMode == TransportMode.Car) {
-        selectedVehicle?.kgPerMile ?: savedCarRate ?: transportMode.kgCo2ePerMile
-    } else {
-        transportMode.kgCo2ePerMile
+    val footprintKg = distanceMiles?.let {
+        transportMode.estimateFootprint(it, selectedVehicle?.kgPerMile ?: savedCarRate)
     }
-    val footprintKg = distanceMiles?.multiply(rate)
-    val usesCustomCarRate = transportMode == TransportMode.Car &&
-        (selectedVehicle != null || savedCarRate != null)
-    val displayFootprintKg = if (usesCustomCarRate) {
-        footprintKg?.setScale(2, RoundingMode.HALF_UP)
-    } else {
-        footprintKg
-    }
-    val estimatedFootprint = displayFootprintKg?.stripTrailingZeros()?.toPlainString() ?: "—"
+    val estimatedFootprint = footprintKg?.stripTrailingZeros()?.toPlainString() ?: "—"
     val canLogTrip = distanceMiles != null && distanceMiles.signum() > 0 &&
         footprintKg != null && footprintKg.toDouble().isFinite()
 

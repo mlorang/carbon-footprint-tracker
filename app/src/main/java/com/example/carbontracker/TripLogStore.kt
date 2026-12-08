@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.Calendar
 import java.util.UUID
 
@@ -15,7 +16,14 @@ internal enum class TransportMode(
     Walk("Walk", BigDecimal.ZERO),
     Bus("Bus", BigDecimal("0.067")),
     Bike("Bike", BigDecimal.ZERO),
-    Train("Train", BigDecimal("0.097"))
+    Train("Train", BigDecimal("0.097"));
+
+    fun estimateFootprint(miles: BigDecimal, customCarRate: BigDecimal? = null): BigDecimal =
+        if (this == Car && customCarRate != null) {
+            miles.multiply(customCarRate).setScale(2, RoundingMode.HALF_UP)
+        } else {
+            miles.multiply(kgCo2ePerMile)
+        }
 }
 
 internal data class LoggedTrip(
@@ -41,14 +49,26 @@ internal class TripLogStore(context: Context) {
                 trip.put("id", UUID.randomUUID().toString())
                 needsSave = true
             }
+            val mode = TransportMode.valueOf(trip.optString("mode", TransportMode.Car.name))
+            val carRate = trip.optString("carRate").toBigDecimalOrNull()
+            val savedFootprint = trip.getString("footprintKg").toBigDecimal()
+            val footprint = if (mode == TransportMode.Car && carRate != null) {
+                savedFootprint.setScale(2, RoundingMode.HALF_UP)
+            } else {
+                savedFootprint
+            }
+            if (footprint != savedFootprint) {
+                trip.put("footprintKg", footprint.toPlainString())
+                needsSave = true
+            }
             LoggedTrip(
-                mode = TransportMode.valueOf(trip.optString("mode", TransportMode.Car.name)),
+                mode = mode,
                 miles = trip.getString("miles").toBigDecimal(),
-                footprintKg = trip.getString("footprintKg").toBigDecimal(),
+                footprintKg = footprint,
                 hourOfDay = trip.getInt("hour"),
                 id = trip.getString("id"),
                 vehicleName = trip.optString("vehicleName").takeIf { it.isNotBlank() },
-                carRate = trip.optString("carRate").toBigDecimalOrNull()
+                carRate = carRate
             )
         }
         if (needsSave) saveTrips(key, trips)
@@ -96,7 +116,7 @@ internal class TripLogStore(context: Context) {
             .put("miles", miles.toPlainString())
             .put("vehicleName", vehicleName.takeIf { selectedRate != null })
             .put("carRate", selectedRate?.toPlainString())
-            .put("footprintKg", miles.multiply(selectedRate ?: mode.kgCo2ePerMile).toPlainString())
+            .put("footprintKg", mode.estimateFootprint(miles, selectedRate).toPlainString())
     }
 
     private fun findTripIndex(trips: JSONArray, id: String): Int? =
