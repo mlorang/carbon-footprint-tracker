@@ -93,7 +93,7 @@ private enum class HomeTab(val label: String, val icon: Int) {
     Ranks("Ranks", R.drawable.ic_tab_ranks)
 }
 
-private enum class Screen { Home, FoodScan, Report, FoodReport, LogTrip, TripReview, Leaderboard, Settings }
+private enum class Screen { Home, FoodScan, Report, FoodReport, LogTrip, GpsTrip, TripReview, Leaderboard, Settings }
 
 /** Food confirmed on [date], with the hour each item was logged. Items without a saved hour count as midday (or now, for today). */
 private fun foodLoggedOn(foodLog: FoodLogStore, date: Calendar): List<LoggedFood> {
@@ -114,6 +114,7 @@ private fun HomeScreen() {
     var nextDemoScan by rememberSaveable { mutableStateOf(DemoScanFood.ProteinBar) }
     var tabDemoScan by rememberSaveable { mutableStateOf<DemoScanFood?>(null) }
     var transportMode by rememberSaveable { mutableStateOf(TransportMode.Car) }
+    var gpsDistance by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val tripLog = remember(context) { TripLogStore(context) }
     val vehicleSettings = remember(context) { VehicleSettingsStore(context) }
@@ -132,7 +133,7 @@ private fun HomeScreen() {
 
     BackHandler(enabled = screen != Screen.Home) {
         screen = when (screen) {
-            Screen.TripReview -> Screen.LogTrip
+            Screen.TripReview, Screen.GpsTrip -> Screen.LogTrip
             Screen.FoodReport -> Screen.Report
             else -> Screen.Home
         }
@@ -148,7 +149,7 @@ private fun HomeScreen() {
                     Screen.FoodScan -> HomeTab.Scan
                     Screen.Report, Screen.FoodReport -> HomeTab.Report
                     Screen.Leaderboard -> HomeTab.Ranks
-                    Screen.LogTrip, Screen.TripReview, Screen.Settings -> HomeTab.Home
+                    Screen.LogTrip, Screen.GpsTrip, Screen.TripReview, Screen.Settings -> HomeTab.Home
                 },
                 onTabSelected = {
                     todayTrips = tripLog.tripsOn(Calendar.getInstance())
@@ -258,9 +259,23 @@ private fun HomeScreen() {
             Screen.LogTrip -> {
                 LogTripScreen(
                     onModeSelected = { mode ->
+                        gpsDistance = null
                         transportMode = mode
                         screen = Screen.TripReview
                     },
+                    onStartGps = { screen = Screen.GpsTrip },
+                    modifier = Modifier.padding(innerPadding)
+                )
+                return@Scaffold
+            }
+            Screen.GpsTrip -> {
+                GpsTripScreen(
+                    onStop = { miles ->
+                        gpsDistance = miles.toPlainString()
+                        transportMode = TransportMode.Car
+                        screen = Screen.TripReview
+                    },
+                    onCancel = { screen = Screen.LogTrip },
                     modifier = Modifier.padding(innerPadding)
                 )
                 return@Scaffold
@@ -269,6 +284,8 @@ private fun HomeScreen() {
                 TripReviewScreen(
                     initialMode = transportMode,
                     vehicle = vehicle,
+                    initialDistance = gpsDistance?.toBigDecimalOrNull(),
+                    editing = false,
                     onSave = { mode, miles, selectedVehicle ->
                         if (screen == Screen.TripReview) {
                             tripLog.add(mode, miles, selectedVehicle)
@@ -329,9 +346,9 @@ internal fun TripReviewScreen(
     initialDistance: BigDecimal? = null,
     vehicle: VehicleProfile? = null,
     savedVehicleName: String? = null,
-    savedCarRate: BigDecimal? = null
+    savedCarRate: BigDecimal? = null,
+    editing: Boolean = initialDistance != null
 ) {
-    val editing = initialDistance != null
     var transportMode by rememberSaveable(initialMode) { mutableStateOf(initialMode) }
     var modeMenuExpanded by remember { mutableStateOf(false) }
     var distanceInput by rememberSaveable(initialMode, initialDistance) {
@@ -402,7 +419,7 @@ internal fun TripReviewScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Transport mode", color = Color(0xFF435E53), fontSize = 14.sp)
-                    if (editing) {
+                    if (editing || initialDistance != null) {
                         Box {
                             OutlinedButton(onClick = { modeMenuExpanded = true }) {
                                 Text("${transportMode.label} ▾")
@@ -496,7 +513,11 @@ internal fun TripReviewScreen(
 }
 
 @Composable
-private fun LogTripScreen(onModeSelected: (TransportMode) -> Unit, modifier: Modifier = Modifier) {
+private fun LogTripScreen(
+    onModeSelected: (TransportMode) -> Unit,
+    onStartGps: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(
         modifier = modifier.verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 16.dp),
@@ -520,6 +541,9 @@ private fun LogTripScreen(onModeSelected: (TransportMode) -> Unit, modifier: Mod
             color = Color(0xFF435E53),
             fontSize = 13.sp
         )
+        Button(onClick = onStartGps, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.gps_trip_start))
+        }
         Text(
             text = "Transport mode",
             modifier = Modifier.padding(top = 20.dp),

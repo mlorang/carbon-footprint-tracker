@@ -1,5 +1,17 @@
 <resources>
     <string name="app_name">Carbon Tracker</string>
+    <string name="gps_trip_start">Start GPS trip</string>
+    <string name="gps_trip_title">GPS trip</string>
+    <string name="gps_trip_description">Keep this screen open to measure distance. You can review it before saving.</string>
+    <string name="gps_trip_distance">Distance: %1$s mi</string>
+    <string name="gps_trip_unavailable">GPS is unavailable on this device. You can enter your distance manually.</string>
+    <string name="gps_trip_permission">Allow precise location to measure distance, or go back to log a trip manually.</string>
+    <string name="gps_trip_disabled">Turn on device location to measure distance.</string>
+    <string name="gps_trip_waiting">Waiting for a GPS signal…</string>
+    <string name="gps_trip_recording">Recording distance</string>
+    <string name="gps_trip_open_settings">Open settings</string>
+    <string name="gps_trip_stop">Stop and review</string>
+    <string name="gps_trip_cancel">Cancel GPS trip</string>
     <string name="settings_title">Settings</string>
     <string name="vehicle_settings_description">Set the default vehicle for car trip estimates.</string>
     <string name="vehicle_name">Vehicle nickname</string>
