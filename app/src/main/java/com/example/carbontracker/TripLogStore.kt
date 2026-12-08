@@ -23,7 +23,9 @@ internal data class LoggedTrip(
     val miles: BigDecimal,
     val footprintKg: BigDecimal,
     val hourOfDay: Int,
-    val id: String = ""
+    val id: String = "",
+    val vehicleName: String? = null,
+    val carRate: BigDecimal? = null
 )
 
 internal class TripLogStore(context: Context) {
@@ -44,20 +46,22 @@ internal class TripLogStore(context: Context) {
                 miles = trip.getString("miles").toBigDecimal(),
                 footprintKg = trip.getString("footprintKg").toBigDecimal(),
                 hourOfDay = trip.getInt("hour"),
-                id = trip.getString("id")
+                id = trip.getString("id"),
+                vehicleName = trip.optString("vehicleName").takeIf { it.isNotBlank() },
+                carRate = trip.optString("carRate").toBigDecimalOrNull()
             )
         }
         if (needsSave) saveTrips(key, trips)
         return entries
     }
 
-    fun add(mode: TransportMode, miles: BigDecimal) {
+    fun add(mode: TransportMode, miles: BigDecimal, vehicle: VehicleProfile? = null) {
         val now = Calendar.getInstance()
         val key = FoodLogStore.dayKey(now)
         val trip = JSONObject()
             .put("id", UUID.randomUUID().toString())
             .put("hour", now.get(Calendar.HOUR_OF_DAY))
-            .putTripDetails(mode, miles)
+            .putTripDetails(mode, miles, vehicle?.name, vehicle?.kgPerMile)
         saveTrips(key, readTrips(key).put(trip))
     }
 
@@ -65,7 +69,11 @@ internal class TripLogStore(context: Context) {
         val key = FoodLogStore.dayKey(date)
         val trips = readTrips(key)
         val index = findTripIndex(trips, id) ?: return
-        trips.getJSONObject(index).putTripDetails(mode, miles)
+        val trip = trips.getJSONObject(index)
+        trip.putTripDetails(
+            mode, miles, trip.optString("vehicleName").takeIf { it.isNotBlank() },
+            trip.optString("carRate").toBigDecimalOrNull()
+        )
         saveTrips(key, trips)
     }
 
@@ -77,10 +85,19 @@ internal class TripLogStore(context: Context) {
         saveTrips(key, trips)
     }
 
-    private fun JSONObject.putTripDetails(mode: TransportMode, miles: BigDecimal): JSONObject =
-        put("mode", mode.name)
+    private fun JSONObject.putTripDetails(
+        mode: TransportMode,
+        miles: BigDecimal,
+        vehicleName: String?,
+        carRate: BigDecimal?
+    ): JSONObject {
+        val selectedRate = carRate.takeIf { mode == TransportMode.Car }
+        return put("mode", mode.name)
             .put("miles", miles.toPlainString())
-            .put("footprintKg", miles.multiply(mode.kgCo2ePerMile).toPlainString())
+            .put("vehicleName", vehicleName.takeIf { selectedRate != null })
+            .put("carRate", selectedRate?.toPlainString())
+            .put("footprintKg", miles.multiply(selectedRate ?: mode.kgCo2ePerMile).toPlainString())
+    }
 
     private fun findTripIndex(trips: JSONArray, id: String): Int? =
         (0 until trips.length()).firstOrNull { trips.getJSONObject(it).optString("id") == id }
