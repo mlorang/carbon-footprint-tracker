@@ -92,7 +92,7 @@ private enum class HomeTab(val label: String, val icon: Int) {
     Ranks("Ranks", R.drawable.ic_tab_ranks)
 }
 
-private enum class Screen { Home, FoodScan, Report, FoodReport, LogTrip, TripReview, Leaderboard }
+private enum class Screen { Home, FoodScan, Report, FoodReport, LogTrip, TripReview, Leaderboard, JeffFootprint }
 
 /** Food confirmed on [date], with the hour each item was logged. Items without a saved hour count as midday (or now, for today). */
 private fun foodLoggedOn(foodLog: FoodLogStore, date: Calendar): List<LoggedFood> {
@@ -144,7 +144,7 @@ private fun HomeScreen() {
                     Screen.Home -> HomeTab.Home
                     Screen.FoodScan -> HomeTab.Scan
                     Screen.Report, Screen.FoodReport -> HomeTab.Report
-                    Screen.Leaderboard -> HomeTab.Ranks
+                    Screen.Leaderboard, Screen.JeffFootprint -> HomeTab.Ranks
                     Screen.LogTrip, Screen.TripReview -> HomeTab.Home
                 },
                 onTabSelected = {
@@ -240,6 +240,13 @@ private fun HomeScreen() {
                 )
                 return@Scaffold
             }
+            Screen.JeffFootprint -> {
+                JeffFootprintScreen(
+                    onBackToRankings = { screen = Screen.Leaderboard },
+                    modifier = Modifier.padding(innerPadding)
+                )
+                return@Scaffold
+            }
             Screen.LogTrip -> {
                 LogTripScreen(
                     onModeSelected = { mode ->
@@ -287,7 +294,7 @@ private fun HomeScreen() {
                 FriendsLeaderboard(
                     footprintTenthsKg = footprintTenthsKg,
                     extraHeight = extraHeight,
-                    onJeffClick = {},
+                    onJeffClick = { screen = Screen.JeffFootprint },
                     onViewAllClick = { screen = Screen.Leaderboard },
                     modifier = Modifier.padding(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 4.dp)
                 )
