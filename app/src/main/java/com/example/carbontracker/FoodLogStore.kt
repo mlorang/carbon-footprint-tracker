@@ -14,22 +14,36 @@ internal enum class SampleFood(val labelRes: Int, val tenthsKgPerServing: Int) {
     Sandwich(R.string.manual_food_sandwich, 12)
 }
 
+internal enum class DemoScanFood(val labelRes: Int, val photoRes: Int, val footprintTenthsKg: Int) {
+    ProteinBar(R.string.food_report_default, R.drawable.food_scan_protein_bar, SAMPLE_FOOD_TENTHS_KG),
+    Apple(R.string.manual_food_apple, R.drawable.food_scan_apple, 1),
+    TurkeySandwich(R.string.food_scan_turkey_sandwich, R.drawable.food_scan_turkey_sandwich, 12),
+    LentilBowl(R.string.food_scan_lentil_bowl, R.drawable.food_scan_lentil_bowl, 4),
+    ChickenTacos(R.string.food_scan_chicken_tacos, R.drawable.food_scan_chicken_tacos, 18),
+    BeefBurger(R.string.food_scan_beef_burger, R.drawable.food_scan_beef_burger, 45),
+    SalmonBowl(R.string.food_scan_salmon_plate, R.drawable.food_scan_salmon_plate, 26),
+    PizzaSlice(R.string.food_scan_pizza_slice, R.drawable.food_scan_pizza_slice, 9);
+
+    fun next(): DemoScanFood = entries[(ordinal + 1) % entries.size]
+}
+
 internal data class FoodEntry(
     val id: String,
     val captured: Boolean,
     val manualFood: SampleFood? = null,
-    val servings: Int = 1
+    val servings: Int = 1,
+    val demoScanFood: DemoScanFood? = null
 ) {
     init {
         require(servings in 1..9)
-        require(manualFood != null || servings == 1)
+        require(demoScanFood == null || manualFood == null)
     }
 
     val footprintTenthsKg: Int
-        get() = (manualFood?.tenthsKgPerServing ?: SAMPLE_FOOD_TENTHS_KG) * servings
+        get() = (manualFood?.tenthsKgPerServing ?: demoScanFood?.footprintTenthsKg ?: SAMPLE_FOOD_TENTHS_KG) * servings
 }
 
-// Default and captured photos use the prototype's estimate.
+// Legacy default photos and camera captures use the original sample estimate.
 internal const val SAMPLE_FOOD_TENTHS_KG = 7
 
 internal fun footprintLabel(tenthsKg: Int): String =
@@ -37,7 +51,8 @@ internal fun footprintLabel(tenthsKg: Int): String =
 
 // Same name the food report shows for this entry.
 internal fun FoodEntry.labelRes(): Int =
-    manualFood?.labelRes ?: if (captured) R.string.food_report_captured else R.string.food_report_default
+    manualFood?.labelRes ?: demoScanFood?.labelRes
+        ?: if (captured) R.string.food_report_captured else R.string.food_report_default
 
 internal class FoodLogStore(
     context: Context,
@@ -58,8 +73,7 @@ internal class FoodLogStore(
     }
 
     /** Adds a confirmed entry. [hour] is the hour of day it was eaten, defaulting to the current hour. */
-    fun add(entry: FoodEntry, hour: Int = hourOfDay(now())): List<FoodEntry> {
-        val key = todayKey()
+    fun add(entry: FoodEntry, hour: Int = hourOfDay(now()), key: String = todayKey()): List<FoodEntry> {
         val entries = load(key)
         // A review can only be confirmed once, including repeated UI callbacks.
         if (entries.any { it.id == entry.id }) return entries
@@ -70,6 +84,16 @@ internal class FoodLogStore(
             .putString(hoursKey(key), hours.toString())
             .apply()
         return updated
+    }
+
+    fun undoAdd(id: String, key: String) {
+        val entries = load(key)
+        if (entries.none { it.id == id }) return
+        val hours = savedHours(key).apply { remove(id) }
+        preferences.edit()
+            .putString(key, encodeEntries(entries.filterNot { it.id == id }))
+            .putString(hoursKey(key), hours.toString())
+            .apply()
     }
 
     /** Entries confirmed on the day with the given key (see [dayKey]). */
@@ -101,7 +125,7 @@ internal class FoodLogStore(
     ): List<FoodEntry> {
         val entries = load(key)
         val original = entries.find { it.id == id && (it.manualFood != null || allowScanned) } ?: return entries
-        val edited = original.copy(manualFood = food, servings = servings)
+        val edited = original.copy(manualFood = food, servings = servings, demoScanFood = null)
         val updated = entries.map { if (it.id == id) edited else it }
         preferences.edit().putString(key, encodeEntries(updated)).apply()
         return updated
@@ -140,12 +164,14 @@ internal class FoodLogStore(
     private fun encodeEntry(entry: FoodEntry): JSONObject =
         JSONObject().put("id", entry.id).put("captured", entry.captured)
             .put("manualFood", entry.manualFood?.name ?: "").put("servings", entry.servings)
+            .put("demoScanFood", entry.demoScanFood?.name ?: "")
 
     private fun decodeEntry(entry: JSONObject): FoodEntry = FoodEntry(
         entry.getString("id"),
         entry.getBoolean("captured"),
         entry.optString("manualFood").takeIf { it.isNotEmpty() }?.let(SampleFood::valueOf),
-        entry.optInt("servings", 1)
+        entry.optInt("servings", 1),
+        DemoScanFood.entries.find { it.name == entry.optString("demoScanFood") }
     )
 
     companion object {

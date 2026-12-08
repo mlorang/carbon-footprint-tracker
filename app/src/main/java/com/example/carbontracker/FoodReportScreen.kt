@@ -150,5 +150,5 @@ internal fun FoodReportScreen(
 
 @Composable
 private fun foodEntryName(entry: FoodEntry): String = stringResource(
-    entry.manualFood?.labelRes ?: if (entry.captured) R.string.food_report_captured else R.string.food_report_default
+    entry.labelRes()
 )

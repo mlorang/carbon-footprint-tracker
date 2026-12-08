@@ -45,6 +45,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -109,6 +110,8 @@ private val distancePattern = Regex("[0-9]*[.,]?[0-9]*")
 @Composable
 private fun HomeScreen() {
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
+    var nextDemoScan by rememberSaveable { mutableStateOf(DemoScanFood.ProteinBar) }
+    var tabDemoScan by rememberSaveable { mutableStateOf<DemoScanFood?>(null) }
     var transportMode by rememberSaveable { mutableStateOf(TransportMode.Car) }
     val context = LocalContext.current
     val tripLog = remember(context) { TripLogStore(context) }
@@ -149,7 +152,10 @@ private fun HomeScreen() {
                     foodEntries = foodLog.loadToday()
                     removedFoodEntry = foodLog.removedToday()
                     screen = when (it) {
-                        HomeTab.Scan -> Screen.FoodScan
+                        HomeTab.Scan -> {
+                            tabDemoScan = tabDemoScan?.next() ?: DemoScanFood.ProteinBar
+                            Screen.FoodScan
+                        }
                         HomeTab.Report -> Screen.Report
                         HomeTab.Ranks -> Screen.Leaderboard
                         else -> Screen.Home
@@ -160,11 +166,25 @@ private fun HomeScreen() {
     ) { innerPadding ->
         when (screen) {
             Screen.FoodScan -> {
-                FoodScanScreen(
-                    onAddToReport = { entry, hour -> foodEntries = foodLog.add(entry, hour) },
-                    onViewReport = { screen = Screen.FoodReport },
-                    modifier = Modifier.padding(innerPadding)
-                )
+                key(tabDemoScan) {
+                    FoodScanScreen(
+                        previewFood = tabDemoScan ?: nextDemoScan,
+                        nextDemoScan = nextDemoScan,
+                        onDemoScan = { nextDemoScan = it.next() },
+                        onAddToReport = { entry, hour ->
+                            val day = FoodLogStore.dayKey(Calendar.getInstance())
+                            foodLog.add(entry, hour, day)
+                            foodEntries = foodLog.loadToday()
+                            day
+                        },
+                        onUndoAdd = { id, day ->
+                            foodLog.undoAdd(id, day)
+                            foodEntries = foodLog.loadToday()
+                        },
+                        onViewReport = { screen = Screen.FoodReport },
+                        modifier = Modifier.padding(innerPadding)
+                    )
+                }
                 return@Scaffold
             }
             Screen.Report -> {
