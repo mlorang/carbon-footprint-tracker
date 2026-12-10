@@ -199,6 +199,7 @@ internal fun FoodScanScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             ScreenHeader(
+                onBack = ::closeReview,
                 title = stringResource(R.string.food_scan_added),
                 description = stringResource(
                     R.string.food_scan_added_description,
@@ -233,6 +234,7 @@ internal fun FoodScanScreen(
 
     Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader(
+            onBack = if (reviewing) ::closeReview else null,
             title = stringResource(
                 if (reviewing) R.string.food_scan_review else R.string.food_scan_title
             ),

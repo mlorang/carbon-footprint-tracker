@@ -37,6 +37,7 @@ internal fun FoodReportScreen(
     onUndoRemove: () -> Unit,
     onEdit: (String, SampleFood, Int) -> Unit,
     onScanFood: () -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -58,7 +59,8 @@ internal fun FoodReportScreen(
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader(
             title = stringResource(R.string.food_report_title),
-            description = stringResource(R.string.food_report_description)
+            description = stringResource(R.string.food_report_description),
+            onBack = onBack
         )
         Column(
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),

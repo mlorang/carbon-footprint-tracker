@@ -44,7 +44,8 @@ internal fun ManualFoodEntryScreen(
     Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
         ScreenHeader(
             title = stringResource(if (editing) R.string.food_edit_title else R.string.manual_food_title),
-            description = stringResource(if (editing) R.string.food_edit_description else R.string.manual_food_description)
+            description = stringResource(if (editing) R.string.food_edit_description else R.string.manual_food_description),
+            onBack = onCancel
         )
         Column(
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),

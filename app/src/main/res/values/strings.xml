@@ -15,6 +15,7 @@
     <string name="food_scan_close_camera">Close camera</string>
     <string name="food_scan_review">Scan report</string>
     <string name="food_scan_review_description">Review the food and its sample estimate.</string>
+    <string name="navigate_back">Back</string>
     <string name="food_scan_back">Back to scan</string>
     <string name="food_scan_camera_unavailable">The rear camera is unavailable.</string>
     <string name="food_scan_camera_permission">Allow camera access in Settings to preview food.</string>
@@ -78,7 +79,6 @@
     <string name="report_view_weekly">View weekly trend</string>
     <string name="report_explore_detailed">Explore detailed reports</string>
     <string name="report_view_food_log">View food log</string>
-    <string name="report_back_summary">Back to daily summary</string>
     <string name="report_weekly_title">Weekly trend</string>
     <string name="report_weekly_description">See how your footprint changes over time.</string>
     <string name="report_weekly_range">%1$s–%2$s · %3$s kg CO₂e</string>
@@ -101,6 +101,19 @@
     <string name="report_trips_none">No trips logged today. This is a sample estimate.</string>
     <string name="food_scan_time_of_day">Time of day</string>
     <string name="report_sample_notice">Figures are sample estimates for this demo.</string>
+    <string name="weekly_goal_title">Weekly goal</string>
+    <string name="weekly_goal_set">Set goal</string>
+    <string name="weekly_goal_edit">Edit goal</string>
+    <string name="weekly_goal_none">Set a weekly footprint goal to track your progress.</string>
+    <string name="weekly_goal_used">%1$s of %2$s kg CO₂e this week</string>
+    <string name="weekly_goal_left">%1$s kg left this week</string>
+    <string name="weekly_goal_over">%1$s kg over your goal</string>
+    <string name="weekly_goal_dialog_title">Weekly goal</string>
+    <string name="weekly_goal_dialog_description">The most CO₂e you want to produce in a week.</string>
+    <string name="weekly_goal_dialog_label">Goal (kg CO₂e)</string>
+    <string name="weekly_goal_dialog_error">Enter a number above 0 and up to %1$d.</string>
+    <string name="weekly_goal_save">Save goal</string>
+    <string name="weekly_goal_remove">Remove</string>
     <string name="report_suggestions_title">Ways to lower your footprint</string>
     <string name="report_suggestions_projection">Doing all of these would bring today to %1$s kg CO₂e.</string>
     <string name="suggestion_savings">−%1$s kg</string>

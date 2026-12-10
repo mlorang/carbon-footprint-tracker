@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
@@ -39,6 +40,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -116,6 +118,8 @@ private fun HomeScreen() {
     val context = LocalContext.current
     val tripLog = remember(context) { TripLogStore(context) }
     val foodLog = remember(context) { FoodLogStore(context) }
+    val goalStore = remember(context) { WeeklyGoalStore(context) }
+    var weeklyGoal by remember(goalStore) { mutableStateOf(goalStore.load()) }
     var todayTrips by remember(tripLog) { mutableStateOf(tripLog.tripsOn(Calendar.getInstance())) }
     var foodEntries by remember { mutableStateOf(foodLog.loadToday()) }
     var removedFoodEntry by remember { mutableStateOf(foodLog.removedToday()) }
@@ -209,6 +213,11 @@ private fun HomeScreen() {
                         tripLog.update(date, id, mode, miles)
                         todayTrips = tripLog.tripsOn(Calendar.getInstance())
                     },
+                    weeklyGoalTenthsKg = weeklyGoal,
+                    onWeeklyGoalChange = {
+                        goalStore.save(it)
+                        weeklyGoal = goalStore.load()
+                    },
                     modifier = Modifier.padding(innerPadding)
                 )
                 return@Scaffold
@@ -229,6 +238,7 @@ private fun HomeScreen() {
                         foodEntries = foodLog.updateManual(id, food, servings)
                     },
                     onScanFood = { screen = Screen.FoodScan },
+                    onBack = { screen = Screen.Report },
                     modifier = Modifier.padding(innerPadding)
                 )
                 return@Scaffold
@@ -242,6 +252,7 @@ private fun HomeScreen() {
             }
             Screen.JeffFootprint -> {
                 JeffFootprintScreen(
+                    onBack = { screen = Screen.Home },
                     onBackToRankings = { screen = Screen.Leaderboard },
                     modifier = Modifier.padding(innerPadding)
                 )
@@ -253,6 +264,7 @@ private fun HomeScreen() {
                         transportMode = mode
                         screen = Screen.TripReview
                     },
+                    onBack = { screen = Screen.Home },
                     modifier = Modifier.padding(innerPadding)
                 )
                 return@Scaffold
@@ -328,30 +340,18 @@ internal fun TripReviewScreen(
             .fillMaxSize()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            text = "CARBON TRACKER",
-            color = Color(0xFF17654F),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
+        ScreenHeader(
+            title = if (editing) stringResource(R.string.report_edit_trip) else "Review trip",
+            description = "Check your transport mode and distance.",
+            onBack = onCancel
         )
-        Text(
-            text = if (editing) stringResource(R.string.report_edit_trip) else "Review trip",
-            color = Color(0xFF142822),
-            fontSize = 28.sp,
-            lineHeight = 34.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "Check your transport mode and distance.",
-            color = Color(0xFF435E53),
-            fontSize = 13.sp
-        )
-
+        Column(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
         Card(
-            modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White)
         ) {
@@ -454,43 +454,32 @@ internal fun TripReviewScreen(
         ) {
             Text(if (editing) stringResource(R.string.food_edit_cancel) else "Change transport mode", fontWeight = FontWeight.Bold)
         }
+        }
     }
 }
 
 @Composable
-private fun LogTripScreen(onModeSelected: (TransportMode) -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(
-            text = "CARBON TRACKER",
-            color = Color(0xFF17654F),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "Log a trip",
-            color = Color(0xFF142822),
-            fontSize = 28.sp,
-            lineHeight = 34.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "Choose how you travelled.",
-            color = Color(0xFF435E53),
-            fontSize = 13.sp
-        )
+private fun LogTripScreen(
+    onModeSelected: (TransportMode) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier.verticalScroll(rememberScrollState())) {
+        ScreenHeader(title = "Log a trip", description = "Choose how you travelled.", onBack = onBack)
+        Column(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
         Text(
             text = "Transport mode",
-            modifier = Modifier.padding(top = 20.dp),
+            modifier = Modifier.padding(top = 4.dp),
             fontSize = 18.sp,
             lineHeight = 23.sp,
             fontWeight = FontWeight.Bold
         )
         TransportMode.entries.forEach { mode ->
             TransportModeButton(label = mode.label, onClick = { onModeSelected(mode) })
+        }
         }
     }
 }
@@ -716,17 +705,37 @@ fun HomeHeader(modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun ScreenHeader(title: String, description: String, modifier: Modifier = Modifier) {
+internal fun ScreenHeader(
+    title: String,
+    description: String,
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null
+) {
     Column(
         modifier = modifier.padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            text = "CARBON TRACKER",
-            color = Color(0xFF17654F),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.offset(x = (-12).dp).size(40.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_back),
+                        contentDescription = stringResource(R.string.navigate_back),
+                        tint = Color(0xFF17654F)
+                    )
+                }
+            }
+            Text(
+                text = "CARBON TRACKER",
+                modifier = if (onBack != null) Modifier.offset(x = (-8).dp) else Modifier,
+                color = Color(0xFF17654F),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
         Text(
             text = title,
             color = Color(0xFF142822),
