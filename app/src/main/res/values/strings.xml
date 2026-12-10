@@ -101,6 +101,37 @@
     <string name="report_trips_none">No trips logged today. This is a sample estimate.</string>
     <string name="food_scan_time_of_day">Time of day</string>
     <string name="report_sample_notice">Figures are sample estimates for this demo.</string>
+    <plurals name="streak_days">
+        <item quantity="one">%1$d-day streak</item>
+        <item quantity="other">%1$d-day streak</item>
+    </plurals>
+    <plurals name="streak_best">
+        <item quantity="one">Best: %1$d day</item>
+        <item quantity="other">Best: %1$d days</item>
+    </plurals>
+    <string name="streak_none">No streak yet</string>
+    <string name="streak_nudge_done">Logged today. Come back tomorrow to keep it going.</string>
+    <string name="streak_nudge_keep">Log food or a trip today to keep your streak.</string>
+    <string name="streak_nudge_start">Log food or a trip today to start a streak.</string>
+    <string name="badges_progress">%1$d/%2$d badges</string>
+    <string name="badges_progress_long">Badges · %1$d of %2$d earned</string>
+    <string name="achievements_title">Achievements</string>
+    <string name="achievements_description">Log every day and make greener choices to earn badges.</string>
+    <string name="achievements_streak_label">LOGGING STREAK</string>
+    <string name="badge_earned">Earned</string>
+    <string name="badge_locked">Not earned yet</string>
+    <string name="badge_first_log">First step</string>
+    <string name="badge_first_log_description">Log your first food or trip.</string>
+    <string name="badge_streak_3">On a roll</string>
+    <string name="badge_streak_3_description">Log something 3 days in a row.</string>
+    <string name="badge_streak_7">Week strong</string>
+    <string name="badge_streak_7_description">Log something 7 days in a row.</string>
+    <string name="badge_green_trip">Green commuter</string>
+    <string name="badge_green_trip_description">Log a walk, bike, bus, or train trip.</string>
+    <string name="badge_plant_meal">Plant power</string>
+    <string name="badge_plant_meal_description">Log a lentil bowl or an apple.</string>
+    <string name="badge_goal_met">On target</string>
+    <string name="badge_goal_met_description">Keep this week under your weekly goal.</string>
     <string name="weekly_goal_title">Weekly goal</string>
     <string name="weekly_goal_set">Set goal</string>
     <string name="weekly_goal_edit">Edit goal</string>
