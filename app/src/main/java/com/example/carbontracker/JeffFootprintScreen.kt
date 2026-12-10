@@ -57,13 +57,18 @@ private enum class FootprintPeriod(
 private data class FootprintSource(@param:StringRes val label: Int, val color: Color, val percent: Int)
 
 @Composable
-internal fun JeffFootprintScreen(onBackToRankings: () -> Unit, modifier: Modifier = Modifier) {
+internal fun JeffFootprintScreen(
+    onBack: () -> Unit,
+    onBackToRankings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     var period by rememberSaveable { mutableStateOf(FootprintPeriod.Day) }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader(
             title = stringResource(R.string.jeff_footprint_title),
-            description = stringResource(period.description)
+            description = stringResource(period.description),
+            onBack = onBack
         )
         Column(
             modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 32.dp),

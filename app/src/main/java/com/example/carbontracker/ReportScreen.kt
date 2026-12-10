@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -30,6 +31,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,6 +49,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -81,6 +84,7 @@ private val ReportDark = Color(0xFF132B26)
 private val CarColor = Color(0xFF19664C)
 private val TransitColor = Color(0xFFDBA96F)
 private val FoodColor = Color(0xFF8EBA79)
+private val OverGoalColor = Color(0xFFB3261E)
 
 // Colors for individual logged items. Kept apart from the source colors above.
 private val ItemPalette = listOf(
@@ -210,6 +214,8 @@ internal fun ReportScreen(
     onRemoveTrip: (Calendar, String) -> Unit,
     onEditFood: (Calendar, String, SampleFood, Int) -> Unit,
     onEditTrip: (Calendar, String, TransportMode, BigDecimal) -> Unit,
+    weeklyGoalTenthsKg: Int?,
+    onWeeklyGoalChange: (Int?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var page by rememberSaveable { mutableStateOf(ReportPage.Summary) }
@@ -293,6 +299,9 @@ internal fun ReportScreen(
                     format.format(end.time),
                     kgLabel(weekly.sumOf { it.kg.total })
                 ),
+                weekTenthsKg = reportFootprintTenthsKg(weekly.sumOf { it.kg.total }),
+                goalTenthsKg = weeklyGoalTenthsKg,
+                onGoalChange = onWeeklyGoalChange,
                 onBack = { page = ReportPage.Summary },
                 onDetailedReport = { page = ReportPage.Detail },
                 modifier = modifier
@@ -382,6 +391,9 @@ private fun DailySummaryPage(
 private fun WeeklyTrendPage(
     days: List<ChartBar>,
     rangeTitle: String,
+    weekTenthsKg: Int,
+    goalTenthsKg: Int?,
+    onGoalChange: (Int?) -> Unit,
     onBack: () -> Unit,
     onDetailedReport: () -> Unit,
     modifier: Modifier
@@ -389,17 +401,18 @@ private fun WeeklyTrendPage(
     ReportPageColumn(modifier) {
         ScreenHeader(
             title = stringResource(R.string.report_weekly_title),
-            description = stringResource(R.string.report_weekly_description)
+            description = stringResource(R.string.report_weekly_description),
+            onBack = onBack
         )
         Column(
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            WeeklyGoalCard(weekTenthsKg, goalTenthsKg, onGoalChange)
             ChartCard(title = rangeTitle) {
                 StackedBarChart(bars = days, axisMax = chartAxisMax(days, 24.0))
                 ItemLegend(bars = days)
             }
-            SecondaryReportButton(stringResource(R.string.report_back_summary), onBack)
             SecondaryReportButton(stringResource(R.string.report_explore_detailed), onDetailedReport)
         }
     }
@@ -416,7 +429,8 @@ private fun DetailedReportPage(
     ReportPageColumn(modifier) {
         ScreenHeader(
             title = stringResource(R.string.report_detail_title),
-            description = stringResource(R.string.report_detail_description)
+            description = stringResource(R.string.report_detail_description),
+            onBack = onBack
         )
         Column(
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
@@ -433,9 +447,126 @@ private fun DetailedReportPage(
                 showValues = true
             )
             SuggestionsCard(suggestions, usage.total)
-            SecondaryReportButton(stringResource(R.string.report_back_summary), onBack)
         }
     }
+}
+
+/** This week's total against the weekly goal, with a dialog to set, change or remove the goal. */
+@Composable
+private fun WeeklyGoalCard(weekTenthsKg: Int, goalTenthsKg: Int?, onGoalChange: (Int?) -> Unit) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color.White)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.weekly_goal_title),
+                    color = ReportInk,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { editing = true }) {
+                    Text(
+                        stringResource(if (goalTenthsKg == null) R.string.weekly_goal_set else R.string.weekly_goal_edit),
+                        color = ReportGreen,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            if (goalTenthsKg == null) {
+                Text(stringResource(R.string.weekly_goal_none), color = ReportMuted, fontSize = 13.sp)
+            } else {
+                val progress = WeeklyGoalProgress(weekTenthsKg, goalTenthsKg)
+                val barColor = if (progress.isOver) OverGoalColor else ReportGreen
+                Text(
+                    stringResource(
+                        R.string.weekly_goal_used,
+                        footprintLabel(progress.usedTenthsKg),
+                        footprintLabel(progress.goalTenthsKg)
+                    ),
+                    color = ReportInk,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(13.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(ReportSoft)
+                ) {
+                    Box(Modifier.fillMaxWidth(progress.fraction).fillMaxHeight().background(barColor))
+                }
+                Text(
+                    stringResource(
+                        if (progress.isOver) R.string.weekly_goal_over else R.string.weekly_goal_left,
+                        footprintLabel(progress.differenceTenthsKg)
+                    ),
+                    color = barColor,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+            }
+        }
+    }
+    if (editing) {
+        WeeklyGoalDialog(
+            goalTenthsKg = goalTenthsKg,
+            onSave = {
+                onGoalChange(it)
+                editing = false
+            },
+            onDismiss = { editing = false }
+        )
+    }
+}
+
+@Composable
+private fun WeeklyGoalDialog(goalTenthsKg: Int?, onSave: (Int?) -> Unit, onDismiss: () -> Unit) {
+    var input by rememberSaveable {
+        mutableStateOf(footprintLabel(goalTenthsKg ?: SUGGESTED_WEEKLY_GOAL_TENTHS_KG))
+    }
+    val parsed = parseWeeklyGoal(input)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.weekly_goal_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.weekly_goal_dialog_description), fontSize = 13.sp)
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    label = { Text(stringResource(R.string.weekly_goal_dialog_label)) },
+                    isError = parsed == null,
+                    supportingText = if (parsed == null) {
+                        { Text(stringResource(R.string.weekly_goal_dialog_error, MAX_WEEKLY_GOAL_KG)) }
+                    } else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(parsed) }, enabled = parsed != null) {
+                Text(stringResource(R.string.weekly_goal_save))
+            }
+        },
+        dismissButton = {
+            Row {
+                if (goalTenthsKg != null) {
+                    TextButton(onClick = { onSave(null) }) {
+                        Text(stringResource(R.string.weekly_goal_remove), color = OverGoalColor)
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.food_edit_cancel))
+                }
+            }
+        }
+    )
 }
 
 /** Ways to lower today's footprint, each with its saving, and the total they could bring today to. */
