@@ -94,7 +94,7 @@ private enum class HomeTab(val label: String, val icon: Int) {
     Ranks("Ranks", R.drawable.ic_tab_ranks)
 }
 
-private enum class Screen { Home, FoodScan, Report, FoodReport, LogTrip, TripReview, Leaderboard, JeffFootprint }
+private enum class Screen { Home, FoodScan, Report, FoodReport, LogTrip, TripReview, Leaderboard, JeffFootprint, Achievements }
 
 /** Food confirmed on [date], with the hour each item was logged. Items without a saved hour count as midday (or now, for today). */
 private fun foodLoggedOn(foodLog: FoodLogStore, date: Calendar): List<LoggedFood> {
@@ -120,6 +120,7 @@ private fun HomeScreen() {
     val foodLog = remember(context) { FoodLogStore(context) }
     val goalStore = remember(context) { WeeklyGoalStore(context) }
     var weeklyGoal by remember(goalStore) { mutableStateOf(goalStore.load()) }
+    val incentiveStore = remember(context) { IncentiveStore(context) }
     var todayTrips by remember(tripLog) { mutableStateOf(tripLog.tripsOn(Calendar.getInstance())) }
     var foodEntries by remember { mutableStateOf(foodLog.loadToday()) }
     var removedFoodEntry by remember { mutableStateOf(foodLog.removedToday()) }
@@ -130,6 +131,15 @@ private fun HomeScreen() {
     }
     val footprintTenthsKg = reportFootprintTenthsKg(dailyUsage(foodEntries.sumOf { it.footprintTenthsKg }, todayTrips).total)
     val homeScrollState = rememberScrollState()
+    val incentives = remember(foodEntries, todayTrips, weeklyGoal) {
+        val today = Calendar.getInstance()
+        val underWeeklyGoal = weeklyGoal?.let { goal ->
+            val week = weeklyWithLoggedFood({ foodLoggedOn(foodLog, it) }, today, tripLog::tripsOn)
+            !WeeklyGoalProgress(reportFootprintTenthsKg(week.sumOf { it.kg.total }), goal).isOver
+        } ?: false
+        incentiveFacts(foodLog, tripLog, underWeeklyGoal, today)
+    }
+    val earnedBadges = remember(incentives) { incentiveStore.record(earnedBadges(incentives)) }
 
     BackHandler(enabled = screen != Screen.Home) {
         screen = when (screen) {
@@ -149,7 +159,7 @@ private fun HomeScreen() {
                     Screen.FoodScan -> HomeTab.Scan
                     Screen.Report, Screen.FoodReport -> HomeTab.Report
                     Screen.Leaderboard, Screen.JeffFootprint -> HomeTab.Ranks
-                    Screen.LogTrip, Screen.TripReview -> HomeTab.Home
+                    Screen.LogTrip, Screen.TripReview, Screen.Achievements -> HomeTab.Home
                 },
                 onTabSelected = {
                     todayTrips = tripLog.tripsOn(Calendar.getInstance())
@@ -258,6 +268,15 @@ private fun HomeScreen() {
                 )
                 return@Scaffold
             }
+            Screen.Achievements -> {
+                AchievementsScreen(
+                    streak = incentives.streak,
+                    earned = earnedBadges,
+                    onBack = { screen = Screen.Home },
+                    modifier = Modifier.padding(innerPadding)
+                )
+                return@Scaffold
+            }
             Screen.LogTrip -> {
                 LogTripScreen(
                     onModeSelected = { mode ->
@@ -289,8 +308,8 @@ private fun HomeScreen() {
 
         BoxWithConstraints(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
             // Distribute surplus height across the card, buttons, and rows.
-            val extraHeight = (maxHeight - 630.dp).coerceAtLeast(0.dp) /
-                (HOME_LEADERBOARD_SIZE + 5)
+            val extraHeight = (maxHeight - 706.dp).coerceAtLeast(0.dp) /
+                (HOME_LEADERBOARD_SIZE + 6)
 
             Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(homeScrollState)
@@ -302,6 +321,13 @@ private fun HomeScreen() {
                     onScanFood = { screen = Screen.FoodScan },
                     onLogTrip = { screen = Screen.LogTrip },
                     modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp)
+                )
+                StreakCard(
+                    streak = incentives.streak,
+                    earnedCount = earnedBadges.size,
+                    extraHeight = extraHeight,
+                    onClick = { screen = Screen.Achievements },
+                    modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp)
                 )
                 FriendsLeaderboard(
                     footprintTenthsKg = footprintTenthsKg,
