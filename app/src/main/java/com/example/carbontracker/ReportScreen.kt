@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -300,6 +301,7 @@ internal fun ReportScreen(
         ReportPage.Detail -> DetailedReportPage(
             usage = usage,
             timeOfDay = timeOfDay,
+            suggestions = footprintSuggestions(todayLogged, todayTrips),
             onBack = { page = ReportPage.Summary },
             modifier = modifier
         )
@@ -407,6 +409,7 @@ private fun WeeklyTrendPage(
 private fun DetailedReportPage(
     usage: SourceKg,
     timeOfDay: List<ChartBar>,
+    suggestions: List<Suggestion>,
     onBack: () -> Unit,
     modifier: Modifier
 ) {
@@ -429,8 +432,79 @@ private fun DetailedReportPage(
                 trailing = stringResource(R.string.report_total, kgLabel(usage.total)),
                 showValues = true
             )
+            SuggestionsCard(suggestions, usage.total)
             SecondaryReportButton(stringResource(R.string.report_back_summary), onBack)
         }
+    }
+}
+
+/** Ways to lower today's footprint, each with its saving, and the total they could bring today to. */
+@Composable
+private fun SuggestionsCard(suggestions: List<Suggestion>, totalKg: Double) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color.White)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                stringResource(R.string.report_suggestions_title),
+                color = ReportInk,
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp
+            )
+            suggestions.forEach { suggestion ->
+                HorizontalDivider(color = ReportSoft)
+                SuggestionRow(suggestion)
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(ReportSoft, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    stringResource(
+                        R.string.report_suggestions_projection,
+                        kgLabel(maxOf(0.0, totalKg - suggestions.sumOf { it.savingsKg }))
+                    ),
+                    color = ReportGreen,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuggestionRow(suggestion: Suggestion) {
+    val (title, detail) = when (suggestion) {
+        is Suggestion.WalkShortDrives -> stringResource(R.string.suggestion_walk_title) to
+            stringResource(R.string.suggestion_walk_detail, suggestion.miles.stripTrailingZeros().toPlainString())
+        is Suggestion.BusForDrives -> stringResource(R.string.suggestion_bus_title) to
+            stringResource(R.string.suggestion_bus_detail, suggestion.miles.stripTrailingZeros().toPlainString())
+        is Suggestion.BusForSampleDrive -> stringResource(R.string.suggestion_bus_title) to
+            stringResource(R.string.suggestion_bus_sample_detail, SAMPLE_DRIVE_MILES.toPlainString())
+        is Suggestion.SwapFood -> stringResource(R.string.suggestion_swap_food_title) to
+            stringResource(R.string.suggestion_swap_food_detail, stringResource(suggestion.food.labelRes))
+        is Suggestion.PlantBasedMeal -> stringResource(R.string.suggestion_swap_food_title) to
+            stringResource(R.string.suggestion_plant_meal_detail)
+    }
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, color = ReportInk, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(detail, color = ReportMuted, fontSize = 12.sp)
+        }
+        Text(
+            stringResource(R.string.suggestion_savings, kgLabel(suggestion.savingsKg)),
+            color = ReportGreen,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            textAlign = TextAlign.End
+        )
     }
 }
 

@@ -36,4 +36,11 @@ class LeaderboardTest {
         assertEquals(listOf("Jeff M.", "Maya R.", "Sam T.", "Ari L.", "You"), home.map { it.entry.name })
         assertEquals(8, yourRank(home))
     }
+
+    @Test
+    fun podiumPutsFirstPlaceInTheMiddle() {
+        val podium = podiumOrder(rankedLeaderboard(260).take(PODIUM_SIZE))
+        assertEquals(listOf("Maya R.", "Jeff M.", "You"), podium.map { it.entry.name })
+        assertEquals(listOf(2, 1, 3), podium.map { it.rank })
+    }
 }
