@@ -3,6 +3,10 @@ package com.example.carbontracker
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +27,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -38,6 +45,11 @@ internal data class LeaderboardEntry(
 internal data class RankedEntry(val rank: Int, val entry: LeaderboardEntry)
 
 internal const val HOME_LEADERBOARD_SIZE = 5
+internal const val PODIUM_SIZE = 3
+
+/** Podium entries in display order: second place, first, then third. */
+internal fun podiumOrder(top: List<RankedEntry>): List<RankedEntry> =
+    listOfNotNull(top.getOrNull(1), top.getOrNull(0), top.getOrNull(2))
 
 private val sampleFriends = listOf(
     LeaderboardEntry("Jeff M.", 180),
@@ -116,8 +128,86 @@ internal fun LeaderboardScreen(footprintTenthsKg: Int, modifier: Modifier = Modi
                     )
                 }
             }
+            Podium(ranked.take(PODIUM_SIZE))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ranked.forEach { LeaderboardRow(it, minHeight = 48.dp) }
+                ranked.drop(PODIUM_SIZE).forEach { LeaderboardRow(it, minHeight = 48.dp) }
+            }
+        }
+    }
+}
+
+private val PodiumColors = listOf(Color(0xFFD9B44A), Color(0xFFB8C2C0), Color(0xFFC98B5A))
+private val PodiumHeights = listOf(112.dp, 84.dp, 64.dp)
+
+/** The top three as podium steps, first place in the middle. Steps follow list position, labels show the shared rank. */
+@Composable
+private fun Podium(top: List<RankedEntry>) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        podiumOrder(top).forEach { ranked ->
+            val place = top.indexOf(ranked)
+            val entry = ranked.entry
+            val description = stringResource(
+                R.string.leaderboard_podium_description,
+                ranked.rank,
+                entry.name,
+                footprintLabel(entry.footprintTenthsKg)
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clearAndSetSemantics { contentDescription = description },
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    Modifier
+                        .size(if (place == 0) 52.dp else 44.dp)
+                        .clip(CircleShape)
+                        .background(if (entry.isYou) Color(0xFF17654F) else Color(0xFFDBECE2)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        entry.name.take(1),
+                        color = if (entry.isYou) Color.White else Color(0xFF17654F),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(
+                    entry.name,
+                    modifier = Modifier.padding(top = 6.dp),
+                    color = Color(0xFF142822),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "${footprintLabel(entry.footprintTenthsKg)} kg",
+                    modifier = Modifier.padding(bottom = 6.dp),
+                    color = Color(0xFF435E53),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(PodiumHeights[place])
+                        .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                        .background(PodiumColors[place]),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Text(
+                        ranked.rank.toString(),
+                        modifier = Modifier.padding(top = 10.dp),
+                        color = Color.White,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }
