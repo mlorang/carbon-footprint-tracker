@@ -112,6 +112,7 @@ private val distancePattern = Regex("[0-9]*[.,]?[0-9]*")
 @Composable
 private fun HomeScreen() {
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
+    var jeffProfileBackScreen by rememberSaveable { mutableStateOf(Screen.Home) }
     var nextDemoScan by rememberSaveable { mutableStateOf(DemoScanFood.ProteinBar) }
     var tabDemoScan by rememberSaveable { mutableStateOf<DemoScanFood?>(null) }
     var transportMode by rememberSaveable { mutableStateOf(TransportMode.Car) }
@@ -145,6 +146,7 @@ private fun HomeScreen() {
         screen = when (screen) {
             Screen.TripReview -> Screen.LogTrip
             Screen.FoodReport -> Screen.Report
+            Screen.JeffFootprint -> jeffProfileBackScreen
             else -> Screen.Home
         }
     }
@@ -256,13 +258,17 @@ private fun HomeScreen() {
             Screen.Leaderboard -> {
                 LeaderboardScreen(
                     footprintTenthsKg = footprintTenthsKg,
+                    onJeffClick = {
+                        jeffProfileBackScreen = Screen.Leaderboard
+                        screen = Screen.JeffFootprint
+                    },
                     modifier = Modifier.padding(innerPadding)
                 )
                 return@Scaffold
             }
             Screen.JeffFootprint -> {
                 JeffFootprintScreen(
-                    onBack = { screen = Screen.Home },
+                    onBack = { screen = jeffProfileBackScreen },
                     onBackToRankings = { screen = Screen.Leaderboard },
                     modifier = Modifier.padding(innerPadding)
                 )
@@ -332,7 +338,10 @@ private fun HomeScreen() {
                 FriendsLeaderboard(
                     footprintTenthsKg = footprintTenthsKg,
                     extraHeight = extraHeight,
-                    onJeffClick = { screen = Screen.JeffFootprint },
+                    onJeffClick = {
+                        jeffProfileBackScreen = Screen.Home
+                        screen = Screen.JeffFootprint
+                    },
                     onViewAllClick = { screen = Screen.Leaderboard },
                     modifier = Modifier.padding(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 4.dp)
                 )
@@ -561,7 +570,7 @@ private fun FriendsLeaderboard(
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             homeLeaderboard(rankedLeaderboard(footprintTenthsKg)).forEach { ranked ->
-                val isJeff = ranked.entry.name == "Jeff M."
+                val isJeff = ranked.entry.name == JEFF_LEADERBOARD_NAME
                 LeaderboardRow(
                     ranked = ranked,
                     minHeight = 40.dp + extraHeight,

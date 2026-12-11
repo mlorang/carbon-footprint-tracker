@@ -51,8 +51,10 @@ internal const val PODIUM_SIZE = 3
 internal fun podiumOrder(top: List<RankedEntry>): List<RankedEntry> =
     listOfNotNull(top.getOrNull(1), top.getOrNull(0), top.getOrNull(2))
 
+internal const val JEFF_LEADERBOARD_NAME = "Jeff M."
+
 private val sampleFriends = listOf(
-    LeaderboardEntry("Jeff M.", 180),
+    LeaderboardEntry(JEFF_LEADERBOARD_NAME, 180),
     LeaderboardEntry("Maya R.", 220),
     LeaderboardEntry("Sam T.", 270),
     LeaderboardEntry("Ari L.", 300),
@@ -83,7 +85,11 @@ internal fun nextToBeat(ranked: List<RankedEntry>): LeaderboardEntry? {
 }
 
 @Composable
-internal fun LeaderboardScreen(footprintTenthsKg: Int, modifier: Modifier = Modifier) {
+internal fun LeaderboardScreen(
+    footprintTenthsKg: Int,
+    onJeffClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val ranked = rankedLeaderboard(footprintTenthsKg)
     val you = ranked.first { it.entry.isYou }
     val next = nextToBeat(ranked)
@@ -128,9 +134,15 @@ internal fun LeaderboardScreen(footprintTenthsKg: Int, modifier: Modifier = Modi
                     )
                 }
             }
-            Podium(ranked.take(PODIUM_SIZE))
+            Podium(ranked.take(PODIUM_SIZE), onJeffClick)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ranked.drop(PODIUM_SIZE).forEach { LeaderboardRow(it, minHeight = 48.dp) }
+                ranked.drop(PODIUM_SIZE).forEach { entry ->
+                    LeaderboardRow(
+                        ranked = entry,
+                        minHeight = 48.dp,
+                        onClick = if (entry.entry.name == JEFF_LEADERBOARD_NAME) onJeffClick else null
+                    )
+                }
             }
         }
     }
@@ -141,7 +153,7 @@ private val PodiumHeights = listOf(112.dp, 84.dp, 64.dp)
 
 /** The top three as podium steps, first place in the middle. Steps follow list position, labels show the shared rank. */
 @Composable
-private fun Podium(top: List<RankedEntry>) {
+private fun Podium(top: List<RankedEntry>, onJeffClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -159,6 +171,13 @@ private fun Podium(top: List<RankedEntry>) {
             Column(
                 modifier = Modifier
                     .weight(1f)
+                    .then(
+                        if (entry.name == JEFF_LEADERBOARD_NAME) {
+                            Modifier.clickable(role = Role.Button, onClick = onJeffClick)
+                        } else {
+                            Modifier
+                        }
+                    )
                     .clearAndSetSemantics { contentDescription = description },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
