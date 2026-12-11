@@ -52,6 +52,22 @@ class FoodReportFlowTest {
     }
 
     @Test
+    fun reopeningScanChangesTheSampleAndSavesItsOwnEstimate() {
+        compose.onNodeWithText("Scan").performClick()
+        compose.onNodeWithContentDescription("Protein bar").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Home").performClick()
+        compose.onNodeWithText("Scan food").performClick()
+        compose.onNodeWithContentDescription("Apple").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Use default").performScrollTo().performClick()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Apple · 0.1 kg CO₂e (sample estimate)").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Add to report").performScrollTo().performClick()
+        compose.onNodeWithText("View report").performClick()
+        compose.onNodeWithText("Apple · default photo").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("0.1 kg CO₂e").assertIsDisplayed()
+    }
+
+    @Test
     fun leavingReviewWithoutConfirmingDoesNotLogFood() {
         compose.onNodeWithText("Scan").performClick()
         compose.onNodeWithText("Use default").performScrollTo().performClick()

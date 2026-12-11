@@ -110,9 +110,18 @@ internal fun FoodReportScreen(
                         if (manualFood != null) {
                             Text(stringResource(R.string.manual_food_serving_count, entry.servings))
                         }
-                        Text(stringResource(
-                            R.string.food_sample_estimate, footprintLabel(entry.footprintTenthsKg)
-                        ))
+                        val scan = entry.scanEstimate
+                        if (scan != null) {
+                            Text(stringResource(R.string.food_photo_result,
+                                java.lang.String.format(java.util.Locale.US, "%.3f", scan.co2eKg)))
+                            Text(stringResource(R.string.food_photo_saved_details,
+                                scan.grams, scan.factor.source, scan.factor.region, scan.factor.year))
+                            Text(scan.factor.name)
+                            Text(stringResource(R.string.food_photo_boundary, scan.factor.boundary))
+                            if (scan.notices.isNotBlank()) Text(scan.notices)
+                        } else {
+                            Text(stringResource(R.string.food_sample_estimate, footprintLabel(entry.footprintTenthsKg)))
+                        }
                         val removeDescription = stringResource(R.string.food_report_remove_description, name)
                         val editDescription = stringResource(R.string.food_edit_description_accessibility, name)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -149,6 +158,12 @@ internal fun FoodReportScreen(
 }
 
 @Composable
-private fun foodEntryName(entry: FoodEntry): String = stringResource(
-    entry.manualFood?.labelRes ?: if (entry.captured) R.string.food_report_captured else R.string.food_report_default
-)
+private fun foodEntryName(entry: FoodEntry): String = when {
+    entry.scanEstimate != null -> entry.scanEstimate.foodName
+    entry.manualFood != null -> stringResource(entry.manualFood.labelRes)
+    entry.defaultScanFood != null -> stringResource(
+        R.string.food_report_named_default, stringResource(entry.defaultScanFood.labelRes)
+    )
+    entry.captured -> stringResource(R.string.food_report_captured)
+    else -> stringResource(R.string.food_report_default)
+}

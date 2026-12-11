@@ -1,43 +1,39 @@
 # carbon-footprint-tracker
 Carbon Footprint Tracker app for CISC 482
 
-## Food scan demo
+## Food camera scanning (no LLM)
 
-Open the project in Android Studio and run the `app` configuration with Android
-SDK Platform 37 installed.
+Camera scans use [LogMeal](https://docs.logmeal.com/docs/guides-getting-started-quickstart) for computer vision recognition from a JPEG and [Climatiq](https://www.climatiq.io/docs/api-reference/estimate) for carbon calculations from a selected emissions record and food weight. Only the basic Search and Estimate endpoints are used; no Mapping Agent or LLM is called.
 
-1. Tap **Scan food** on Home or **Scan** in the bottom bar.
-2. Choose **Use default** for the prototype protein-bar photo, or **Open camera**
-   and **Capture food** to take a photo.
-3. Select **Add to report** from the review screen, then **View report**.
-4. The Report tab lists today's confirmed food entries. Home and your sample
-   leaderboard total include these entries. Backing out of a review adds nothing.
+### Configure a development build
 
-You can also choose **Enter food manually**, select a sample protein bar, apple,
-or sandwich, and enter 1–9 whole servings. **Review food** shows the food,
-servings, and sample estimate before you confirm it. Invalid serving counts cannot
-be reviewed. Manual entry is available without camera permission.
+1. Create a LogMeal account and get a **test APIUser token** (not an APICompany token).
+2. Create a Climatiq account/API key with Search and Estimate access, including the food datasets you want to use. Some records need additional data licensing; a denied record produces an error rather than a fabricated footprint.
+3. Add the following to the ignored `local.properties` **in this checkout**, keeping its existing `sdk.dir`:
 
-Entries are stored locally by calendar date and survive app restarts. Each review
-can only be added once; use **Scan another item** for a separate entry. Photos are
-not saved in the food log. Both photo paths use a **sample 0.7 kg CO₂e estimate**.
-Manual foods use demo estimates per serving (protein bar: 0.7, apple: 0.1,
-sandwich: 1.2 kg CO₂e). These are placeholder values, not verified emissions data.
-Food recognition and actual emissions calculation are not implemented yet.
-Home retains the prototype's 26 kg CO₂e sample baseline.
+   ```properties
+   LOGMEAL_API_TOKEN=your_logmeal_apiuser_token
+   CLIMATIQ_API_KEY=your_climatiq_key
+   ```
 
-To correct a mistake, tap **Remove** on that entry in Report. The entry is removed
-from the saved daily log, and totals in Report, Home, and the sample leaderboard
-update immediately. **Undo** restores the most recently removed entry to its
-original position, including after switching tabs or restarting the app that day.
-Removing another entry replaces the previous Undo option. Yesterday's entries
-cannot be restored into today's report.
+4. Sync Gradle, rebuild, and run the `app` debug configuration with SDK Platform 37 installed. Keys are read at build time; changing them requires rebuilding.
 
-Manual entries also have an **Edit** action in Report. Change the selected food or
-serving count, then tap **Save changes** to update the existing entry and totals.
-**Cancel** or Android Back discards the draft. Edits preserve the entry's position
-and do not create a second entry. Photo entries keep their sample scan estimate
-and do not have an Edit action.
+These credentials are included in the debug APK. Use development/test credentials. Release builds deliberately contain no provider keys; a distributed production app should call an authenticated backend that holds provider credentials and issues per-user LogMeal access. No credentials are committed in this repository.
+
+### Scan a food
+
+1. Tap **Scan food** or **Scan**, then **Open camera** and allow camera access.
+2. Frame one food and tap **Capture food**. The captured JPEG is uploaded to LogMeal. Photos are not persisted in the local food log.
+3. Confirm the detected food. Recognition confidence is shown; discard and retake if the choices are incorrect. For plates with several foods, log each separately.
+4. Choose a matching carbon record, checking preparation, region, year, description, and source. If needed, edit **Search carbon records** to use a simpler term. The app searches Climatiq data version 39 for weight-based Food Production records with `total` lifecycle coverage, avoiding partial transport/packaging estimates. A search result is never selected automatically.
+5. Enter the food’s measured weight in grams (1–10,000), then **Calculate carbon footprint**. Climatiq receives the selected factor ID and grams converted to kg. A photo alone does not determine portion mass or exact ingredients.
+6. Review the estimate and provider notices, then **Add to report**. The food name, weight, original kg CO₂e value, factor ID, source, region, year, description, lifecycle boundary, and notices are saved locally. Totals use the existing 0.1 kg precision; the individual API result displays three decimal places.
+
+Loading, failed recognition, network failures, missing credentials, access denial, and rate limits cannot be saved as scan results. Search/estimate failures can be retried without taking another photo. Changing the food, search query, carbon record, or weight clears the previous estimate. Leaving review adds nothing. A configuration change discards the unsaved camera photo; retake it to resume.
+
+**Use default** logs the pictured sample food and its demo estimate. The scan screen cycles through six foods as you reopen it or choose **Scan another item**. **Enter food manually** remains available without network or camera access, with demo values for protein bar (0.7), apple (0.1), and sandwich (1.2 kg per serving). Old saved scans retain their legacy sample values. Home retains its 26 kg sample baseline.
+
+Entries survive app restarts. **Remove** and **Undo** preserve API scan details and totals. Manual entries retain their **Edit** action; scan entries are corrected by removing and rescanning.
 
 ## Checks
 
@@ -54,3 +50,5 @@ Connected tests also cover removal, Undo, same-named entries, recreation, and
 keeping Undo within the original calendar date.
 They also cover editing, draft recreation, cancellation, updated totals, and
 preventing edits from recreating removed or previous-day entries.
+
+API unit tests use fixture responses and a local HTTP server to check multipart uploads, authentication, parsing, gram conversion, exact factor selection, invalid responses, setup errors, and persistence precision without paid requests. The photo-review device tests cover saving only calculated results, weight invalidation, and scan storage with Remove/Undo. Live provider verification requires configured credentials and is separate from these checks.

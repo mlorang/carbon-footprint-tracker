@@ -13,22 +13,35 @@ internal enum class SampleFood(val labelRes: Int, val tenthsKgPerServing: Int) {
     Sandwich(R.string.manual_food_sandwich, 12)
 }
 
+internal enum class DefaultScanFood(val labelRes: Int, val photoRes: Int, val tenthsKg: Int) {
+    ProteinBar(R.string.manual_food_protein_bar, R.drawable.food_scan_protein_bar, 7),
+    Apple(R.string.manual_food_apple, R.drawable.food_scan_apple, 1),
+    TurkeySandwich(R.string.food_scan_turkey_sandwich, R.drawable.food_scan_sandwich, 12),
+    MargheritaPizza(R.string.food_scan_margherita_pizza, R.drawable.food_scan_pizza, 9),
+    ChickpeaSalad(R.string.food_scan_chickpea_salad, R.drawable.food_scan_salad, 3),
+    Cheeseburger(R.string.food_scan_cheeseburger, R.drawable.food_scan_burger, 40)
+}
+
 internal data class FoodEntry(
     val id: String,
     val captured: Boolean,
     val manualFood: SampleFood? = null,
-    val servings: Int = 1
+    val servings: Int = 1,
+    val scanEstimate: ScanEstimate? = null,
+    val defaultScanFood: DefaultScanFood? = null
 ) {
     init {
+        require(scanEstimate == null || (captured && manualFood == null && servings == 1))
+        require(defaultScanFood == null || (!captured && manualFood == null))
         require(servings in 1..9)
         require(manualFood != null || servings == 1)
     }
 
     val footprintTenthsKg: Int
-        get() = (manualFood?.tenthsKgPerServing ?: SAMPLE_FOOD_TENTHS_KG) * servings
+        get() = scanEstimate?.tenthsKg ?: defaultScanFood?.tenthsKg ?: (manualFood?.tenthsKgPerServing ?: SAMPLE_FOOD_TENTHS_KG) * servings
 }
 
-// Default and captured photos use the prototype's estimate.
+// Legacy photos and the explicitly labeled demo retain their original estimate.
 internal const val SAMPLE_FOOD_TENTHS_KG = 7
 
 internal fun footprintLabel(tenthsKg: Int): String =
@@ -108,11 +121,30 @@ internal class FoodLogStore(
     private fun encodeEntry(entry: FoodEntry): JSONObject =
         JSONObject().put("id", entry.id).put("captured", entry.captured)
             .put("manualFood", entry.manualFood?.name ?: "").put("servings", entry.servings)
+            .put("scanEstimate", entry.scanEstimate?.toJson())
+            .put("defaultScanFood", entry.defaultScanFood?.name)
 
     private fun decodeEntry(entry: JSONObject): FoodEntry = FoodEntry(
         entry.getString("id"),
         entry.getBoolean("captured"),
         entry.optString("manualFood").takeIf { it.isNotEmpty() }?.let(SampleFood::valueOf),
-        entry.optInt("servings", 1)
+        entry.optInt("servings", 1),
+        entry.optJSONObject("scanEstimate")?.let(::scanEstimateFromJson),
+        DefaultScanFood.entries.find { it.name == entry.optString("defaultScanFood") }
     )
+}
+
+internal fun ScanEstimate.toJson(): JSONObject = JSONObject()
+    .put("foodName", foodName).put("grams", grams).put("co2eKg", co2eKg)
+    .put("notices", notices)
+    .put("factor", JSONObject().put("id", factor.id).put("name", factor.name)
+        .put("source", factor.source).put("region", factor.region).put("year", factor.year)
+        .put("description", factor.description).put("boundary", factor.boundary))
+
+internal fun scanEstimateFromJson(json: JSONObject): ScanEstimate {
+    val factor = json.getJSONObject("factor")
+    return ScanEstimate(json.getString("foodName"), json.getInt("grams"), json.getDouble("co2eKg"),
+        FoodEmissionFactor(factor.getString("id"), factor.getString("name"), factor.getString("source"),
+            factor.getString("region"), factor.getInt("year"), factor.getString("description"),
+            factor.getString("boundary")), json.optString("notices"))
 }

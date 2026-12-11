@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -49,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -67,6 +65,8 @@ import java.util.UUID
 
 @Composable
 internal fun FoodScanScreen(
+    defaultFood: DefaultScanFood,
+    onNextDefault: () -> Unit,
     onAddToReport: (FoodEntry) -> Unit,
     onViewReport: () -> Unit,
     modifier: Modifier = Modifier
@@ -85,12 +85,13 @@ internal fun FoodScanScreen(
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var capturing by remember { mutableStateOf(false) }
     var captureFailed by remember { mutableStateOf(false) }
-    val reviewing = reviewDefault || capturedPhoto != null || manualFood != null
+    val reviewing = reviewDefault || manualFood != null
     val reviewedEntry = FoodEntry(
         id = entryId,
-        captured = !reviewDefault && manualFood == null,
+        captured = false,
         manualFood = manualFood,
-        servings = manualServings
+        servings = manualServings,
+        defaultScanFood = defaultFood.takeIf { reviewDefault }
     )
 
     fun closeCamera() {
@@ -142,12 +143,28 @@ internal fun FoodScanScreen(
         )
     }
 
-    BackHandler(enabled = showCamera || reviewing || entryAdded || showManualEntry) {
+    BackHandler(enabled = showCamera || reviewing || capturedPhoto != null || entryAdded || showManualEntry) {
         when {
             showManualEntry -> showManualEntry = false
             showCamera -> closeCamera()
             else -> closeReview()
         }
+    }
+
+    capturedPhoto?.let { photo ->
+        FoodPhotoReview(
+            photo = photo,
+            onConfirm = { result ->
+                val entry = FoodEntry(entryId, captured = true, scanEstimate = result)
+                onAddToReport(entry)
+                addedTenthsKg = entry.footprintTenthsKg
+                entryAdded = true
+                capturedPhoto = null
+            },
+            onCancel = ::closeReview,
+            modifier = modifier
+        )
+        return
     }
 
     if (showManualEntry) {
@@ -178,7 +195,10 @@ internal fun FoodScanScreen(
             ) {
                 Text(stringResource(R.string.food_scan_view_report))
             }
-            TextButton(onClick = ::closeReview, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = {
+                closeReview()
+                onNextDefault()
+            }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.food_scan_scan_another))
             }
         }
@@ -194,7 +214,6 @@ internal fun FoodScanScreen(
                 when {
                     manualFood != null -> R.string.manual_food_review_description
                     reviewDefault -> R.string.food_scan_review_description
-                    reviewing -> R.string.food_scan_capture_review_description
                     else -> R.string.food_scan_description
                 }
             ),
@@ -218,21 +237,13 @@ internal fun FoodScanScreen(
                 .background(Color(0xFF142B25)),
             contentAlignment = Alignment.Center
         ) {
-            val photo = capturedPhoto
             if (showCamera) {
                 CameraPreview(onCaptureReady = { imageCapture = it })
-            } else if (photo != null) {
-                Image(
-                    bitmap = photo.asImageBitmap(),
-                    contentDescription = stringResource(R.string.food_scan_captured_photo),
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit
-                )
             } else {
                 Image(
-                    painter = painterResource(R.drawable.food_scan_protein_bar),
-                    contentDescription = stringResource(R.string.food_scan_protein_bar),
-                    modifier = Modifier.fillMaxHeight().aspectRatio(227f / 341f),
+                    painter = painterResource(defaultFood.photoRes),
+                    contentDescription = stringResource(defaultFood.labelRes),
+                    modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
                 )
             }
@@ -244,9 +255,7 @@ internal fun FoodScanScreen(
             if (reviewing) {
                 if (manualFood != null) Text(stringResource(
                     R.string.food_sample_estimate, footprintLabel(reviewedEntry.footprintTenthsKg)
-                )) else Text(stringResource(
-                    if (reviewDefault) R.string.food_scan_default_estimate else R.string.food_scan_capture_estimate
-                ))
+                )) else DefaultFoodEstimate(defaultFood)
                 Button(
                     onClick = {
                         if (!entryAdded) {
@@ -281,6 +290,7 @@ internal fun FoodScanScreen(
                         Text(stringResource(R.string.food_scan_capture_failed))
                     }
                 }
+                if (!showCamera) DefaultFoodEstimate(defaultFood)
                 Button(
                     onClick = {
                         closeCamera()
@@ -314,6 +324,15 @@ internal fun FoodScanScreen(
             }
         }
     }
+}
+
+@Composable
+private fun DefaultFoodEstimate(food: DefaultScanFood) {
+    Text(stringResource(
+        R.string.food_scan_default_estimate,
+        stringResource(food.labelRes),
+        footprintLabel(food.tenthsKg)
+    ))
 }
 
 @Composable

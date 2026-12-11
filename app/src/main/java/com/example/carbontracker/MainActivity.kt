@@ -108,6 +108,16 @@ private val sampleLeaderboard = listOf(
 private fun HomeScreen() {
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.Home) }
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
+    var defaultFoodIndex by rememberSaveable { mutableStateOf(-1) }
+    fun advanceDefaultFood() {
+        defaultFoodIndex = (defaultFoodIndex + 1) % DefaultScanFood.entries.size
+    }
+
+    fun openFoodScan() {
+        if (screen != Screen.FoodScan) advanceDefaultFood()
+        screen = Screen.FoodScan
+    }
+
     val context = LocalContext.current
     val foodLog = remember(context) { FoodLogStore(context) }
     var foodEntries by remember { mutableStateOf(foodLog.loadToday()) }
@@ -137,10 +147,10 @@ private fun HomeScreen() {
                 onTabSelected = {
                     foodEntries = foodLog.loadToday()
                     removedFoodEntry = foodLog.removedToday()
-                    screen = when (it) {
-                        HomeTab.Scan -> Screen.FoodScan
-                        HomeTab.Report -> Screen.FoodReport
-                        else -> Screen.Home
+                    when (it) {
+                        HomeTab.Scan -> openFoodScan()
+                        HomeTab.Report -> screen = Screen.FoodReport
+                        else -> screen = Screen.Home
                     }
                     selectedTab = it
                 }
@@ -150,6 +160,8 @@ private fun HomeScreen() {
         when (screen) {
             Screen.FoodScan -> {
                 FoodScanScreen(
+                    defaultFood = DefaultScanFood.entries[defaultFoodIndex.coerceAtLeast(0)],
+                    onNextDefault = ::advanceDefaultFood,
                     onAddToReport = { entry -> foodEntries = foodLog.add(entry) },
                     onViewReport = { screen = Screen.FoodReport },
                     modifier = Modifier.padding(innerPadding)
@@ -171,7 +183,7 @@ private fun HomeScreen() {
                     onEdit = { id, food, servings ->
                         foodEntries = foodLog.updateManual(id, food, servings)
                     },
-                    onScanFood = { screen = Screen.FoodScan },
+                    onScanFood = ::openFoodScan,
                     modifier = Modifier.padding(innerPadding)
                 )
                 return@Scaffold
@@ -208,7 +220,7 @@ private fun HomeScreen() {
                         SAMPLE_FOOTPRINT_KG * 10 + foodEntries.sumOf { it.footprintTenthsKg }
                     ),
                     extraHeight = extraHeight,
-                    onScanFood = { screen = Screen.FoodScan },
+                    onScanFood = ::openFoodScan,
                     onLogTrip = { screen = Screen.LogTrip },
                     modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp)
                 )

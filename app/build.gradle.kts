@@ -1,7 +1,15 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+val scanProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun scanSecret(name: String): String = "\"" + (scanProperties.getProperty(name) ?: "")
+    .replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
     namespace = "com.example.carbontracker"
@@ -20,7 +28,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "LOGMEAL_API_TOKEN", scanSecret("LOGMEAL_API_TOKEN"))
+            buildConfigField("String", "CLIMATIQ_API_KEY", scanSecret("CLIMATIQ_API_KEY"))
+        }
         release {
+            buildConfigField("String", "LOGMEAL_API_TOKEN", "\"\"")
+            buildConfigField("String", "CLIMATIQ_API_KEY", "\"\"")
             optimization {
                 enable = false
             }
@@ -32,6 +46,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -49,6 +64,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     testImplementation(libs.junit)
+    testImplementation(libs.json)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
