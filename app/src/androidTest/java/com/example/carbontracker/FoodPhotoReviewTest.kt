@@ -58,14 +58,18 @@ class FoodPhotoReviewTest {
             FoodEmissionFactor("apple-total", "Apples, raw", "Agribalyse", "FR", 2024, "Raw apples", "total"))
         val entry = FoodEntry("api-scan-test", true, scanEstimate = scan)
         try {
-            store.add(entry)
+            store.add(entry, hour = 18)
+            assertEquals(18, store.loggedHoursOn("test-api-scan")[entry.id])
             assertEquals(entry, FoodLogStore(context, todayKey = { "test-api-scan" }).loadToday().single())
             store.remove(entry.id)
             assertTrue(store.loadToday().isEmpty())
             assertEquals(entry, store.undoRemove().single())
+            store.undoAdd(entry.id, "test-api-scan")
+            assertTrue(store.loadToday().isEmpty())
+            assertTrue(store.loggedHoursOn("test-api-scan").isEmpty())
         } finally {
             context.getSharedPreferences("food_log", 0).edit()
-                .remove("test-api-scan").remove("removed-test-api-scan").commit()
+                .remove("test-api-scan").remove("removed-test-api-scan").remove("hours-test-api-scan").commit()
         }
     }
 }

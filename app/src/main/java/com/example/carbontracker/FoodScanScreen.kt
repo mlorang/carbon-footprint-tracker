@@ -24,6 +24,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +37,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,37 +67,48 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.util.Calendar
 import java.util.UUID
 
 @Composable
 internal fun FoodScanScreen(
-    defaultFood: DefaultScanFood,
-    onNextDefault: () -> Unit,
-    onAddToReport: (FoodEntry) -> Unit,
+    previewFood: DemoScanFood,
+    nextDemoScan: DemoScanFood,
+    onDemoScan: (DemoScanFood) -> Unit,
+    onAddToReport: (FoodEntry, Int) -> String,
+    onUndoAdd: (String, String) -> Unit,
     onViewReport: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    // Defaults to the time bucket for the current hour; the user can pick another.
+    var timeBucket by rememberSaveable {
+        mutableStateOf(timeBucketIndex(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)))
+    }
     var showCamera by rememberSaveable { mutableStateOf(false) }
-    var reviewDefault by rememberSaveable { mutableStateOf(false) }
+    var selectedPreview by rememberSaveable(previewFood) { mutableStateOf(previewFood) }
+    var demoScanFood by rememberSaveable { mutableStateOf<DemoScanFood?>(null) }
     var showManualEntry by rememberSaveable { mutableStateOf(false) }
     var manualFood by rememberSaveable { mutableStateOf<SampleFood?>(null) }
     var manualServings by rememberSaveable { mutableStateOf(1) }
-    var addedTenthsKg by rememberSaveable { mutableStateOf(SAMPLE_FOOD_TENTHS_KG) }
-    var entryAdded by rememberSaveable { mutableStateOf(false) }
+    var addedDay by rememberSaveable { mutableStateOf<String?>(null) }
+    var addedTenthsKg by rememberSaveable { mutableStateOf(0) }
+    var addedFoodLabel by rememberSaveable { mutableStateOf(R.string.food_report_default) }
     var entryId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
+    var addedScanName by rememberSaveable { mutableStateOf<String?>(null) }
     var capturedPhoto by remember { mutableStateOf<Bitmap?>(null) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var capturing by remember { mutableStateOf(false) }
     var captureFailed by remember { mutableStateOf(false) }
-    val reviewing = reviewDefault || manualFood != null
+    val reviewing = demoScanFood != null || manualFood != null
+    val entryAdded = addedDay != null
     val reviewedEntry = FoodEntry(
         id = entryId,
         captured = false,
         manualFood = manualFood,
         servings = manualServings,
-        defaultScanFood = defaultFood.takeIf { reviewDefault }
+        demoScanFood = demoScanFood
     )
 
     fun closeCamera() {
@@ -102,12 +119,21 @@ internal fun FoodScanScreen(
     }
 
     fun closeReview() {
-        entryAdded = false
+        addedDay = null
         entryId = UUID.randomUUID().toString()
-        reviewDefault = false
+        demoScanFood = null
+        addedScanName = null
         capturedPhoto = null
         manualFood = null
         manualServings = 1
+    }
+
+    fun scanDemoFood() {
+        val food = if (demoScanFood == null) selectedPreview else nextDemoScan
+        closeCamera()
+        closeReview()
+        demoScanFood = food
+        onDemoScan(food)
     }
 
     fun captureFood() {
@@ -154,15 +180,16 @@ internal fun FoodScanScreen(
     capturedPhoto?.let { photo ->
         FoodPhotoReview(
             photo = photo,
-            onConfirm = { result ->
-                val entry = FoodEntry(entryId, captured = true, scanEstimate = result)
-                onAddToReport(entry)
+            onConfirm = { estimate ->
+                val entry = FoodEntry(entryId, captured = true, scanEstimate = estimate)
+                addedDay = onAddToReport(entry, timeBucketStartHours[timeBucket])
                 addedTenthsKg = entry.footprintTenthsKg
-                entryAdded = true
+                addedScanName = estimate.foodName
                 capturedPhoto = null
             },
             onCancel = ::closeReview,
-            modifier = modifier
+            modifier = modifier,
+            beforeConfirm = { TimeOfDayPicker(timeBucket) { timeBucket = it } }
         )
         return
     }
@@ -175,7 +202,8 @@ internal fun FoodScanScreen(
                 showManualEntry = false
             },
             onCancel = { showManualEntry = false },
-            modifier = modifier
+            modifier = modifier,
+            initialEntry = reviewedEntry.takeIf { manualFood != null }
         )
         return
     }
@@ -186,8 +214,15 @@ internal fun FoodScanScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             ScreenHeader(
+                onBack = ::closeReview,
                 title = stringResource(R.string.food_scan_added),
-                description = stringResource(R.string.food_scan_added_description, footprintLabel(addedTenthsKg))
+                description = stringResource(
+                    if (addedScanName == null) R.string.food_scan_added_description
+                    else R.string.food_scan_api_added_description,
+                    addedScanName ?: stringResource(addedFoodLabel),
+                    footprintLabel(addedTenthsKg),
+                    timeBucketLabel(timeBucket)
+                )
             )
             Button(
                 onClick = onViewReport,
@@ -196,8 +231,16 @@ internal fun FoodScanScreen(
                 Text(stringResource(R.string.food_scan_view_report))
             }
             TextButton(onClick = {
+                addedDay?.let { day ->
+                    onUndoAdd(entryId, day)
+                    if (addedScanName != null) closeReview() else addedDay = null
+                }
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.food_scan_undo))
+            }
+            TextButton(onClick = {
                 closeReview()
-                onNextDefault()
+                selectedPreview = nextDemoScan
             }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.food_scan_scan_another))
             }
@@ -207,28 +250,20 @@ internal fun FoodScanScreen(
 
     Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader(
+            onBack = if (reviewing) ::closeReview else null,
             title = stringResource(
                 if (reviewing) R.string.food_scan_review else R.string.food_scan_title
             ),
             description = stringResource(
                 when {
                     manualFood != null -> R.string.manual_food_review_description
-                    reviewDefault -> R.string.food_scan_review_description
+                    demoScanFood != null -> R.string.food_scan_review_description
                     else -> R.string.food_scan_description
                 }
             ),
             modifier = Modifier.padding(horizontal = 8.dp)
         )
-        if (manualFood != null) {
-            Column(
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(stringResource(manualFood!!.labelRes))
-                Text(stringResource(R.string.manual_food_serving_count, manualServings))
-                Text(stringResource(R.string.manual_food_sample_notice))
-            }
-        } else Box(
+        if (manualFood == null) Box(
             modifier = Modifier
                 .padding(horizontal = 24.dp)
                 .fillMaxWidth()
@@ -240,11 +275,14 @@ internal fun FoodScanScreen(
             if (showCamera) {
                 CameraPreview(onCaptureReady = { imageCapture = it })
             } else {
+                val food = demoScanFood ?: selectedPreview
                 Image(
-                    painter = painterResource(defaultFood.photoRes),
-                    contentDescription = stringResource(defaultFood.labelRes),
+                    painter = painterResource(food.photoRes),
+                    contentDescription = stringResource(
+                        if (food == DemoScanFood.ProteinBar) R.string.food_scan_protein_bar else food.labelRes
+                    ),
                     modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
+                    contentScale = ContentScale.Fit
                 )
             }
         }
@@ -253,54 +291,73 @@ internal fun FoodScanScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (reviewing) {
-                if (manualFood != null) Text(stringResource(
-                    R.string.food_sample_estimate, footprintLabel(reviewedEntry.footprintTenthsKg)
-                )) else DefaultFoodEstimate(defaultFood)
+                Text(stringResource(reviewedEntry.labelRes()))
+                if (manualFood != null) {
+                    Text(stringResource(R.string.manual_food_serving_count, manualServings))
+                    TextButton(onClick = { showManualEntry = true }) {
+                        Text(stringResource(R.string.food_scan_edit_food))
+                    }
+                } else {
+                    ScanReviewMenu(
+                        buttonLabel = stringResource(R.string.food_scan_change_food),
+                        options = DemoScanFood.entries,
+                        label = { stringResource(it.labelRes) },
+                        onSelect = { demoScanFood = it }
+                    )
+                    ScanReviewMenu(
+                        buttonLabel = stringResource(R.string.manual_food_serving_count, manualServings),
+                        options = (1..9).toList(),
+                        label = { it.toString() },
+                        onSelect = { manualServings = it }
+                    )
+                }
+                Text(stringResource(R.string.food_sample_estimate, footprintLabel(reviewedEntry.footprintTenthsKg)))
+                TimeOfDayPicker(selected = timeBucket, onSelect = { timeBucket = it })
                 Button(
                     onClick = {
-                        if (!entryAdded) {
-                            onAddToReport(reviewedEntry)
+                        if (addedDay == null) {
+                            addedDay = onAddToReport(reviewedEntry, timeBucketStartHours[timeBucket])
                             addedTenthsKg = reviewedEntry.footprintTenthsKg
-                            entryAdded = true
-                            capturedPhoto = null
-                            reviewDefault = false
-                            manualFood = null
-                            manualServings = 1
+                            addedFoodLabel = reviewedEntry.labelRes()
                         }
                     },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 ) {
                     Text(stringResource(R.string.food_scan_add_to_report))
                 }
+                if (demoScanFood != null) {
+                    TextButton(onClick = ::scanDemoFood) {
+                        Text(stringResource(R.string.food_scan_demo_again))
+                    }
+                }
                 TextButton(onClick = ::closeReview) {
                     Text(stringResource(R.string.food_scan_back))
                 }
             } else {
                 if (showCamera) {
+                    Text(stringResource(R.string.food_scan_upload_notice))
                     Button(
                         onClick = ::captureFood,
                         enabled = imageCapture != null && !capturing,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) {
-                        Text(stringResource(
-                            if (capturing) R.string.food_scan_capturing else R.string.food_scan_capture
-                        ))
+                        Text(stringResource(when {
+                            capturing -> R.string.food_scan_capturing
+                            captureFailed -> R.string.food_scan_try_again
+                            else -> R.string.food_scan_capture
+                        }))
                     }
                     if (captureFailed) {
                         Text(stringResource(R.string.food_scan_capture_failed))
                     }
                 }
-                if (!showCamera) DefaultFoodEstimate(defaultFood)
                 Button(
-                    onClick = {
-                        closeCamera()
-                        reviewDefault = true
-                    },
+                    onClick = ::scanDemoFood,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF19664C))
                 ) {
-                    Text(stringResource(R.string.food_scan_use_default), color = Color.White)
+                    Text(stringResource(R.string.food_scan_start_demo), color = Color.White)
                 }
                 TextButton(
                     onClick = { if (showCamera) closeCamera() else showCamera = true },
@@ -327,12 +384,55 @@ internal fun FoodScanScreen(
 }
 
 @Composable
-private fun DefaultFoodEstimate(food: DefaultScanFood) {
-    Text(stringResource(
-        R.string.food_scan_default_estimate,
-        stringResource(food.labelRes),
-        footprintLabel(food.tenthsKg)
-    ))
+private fun <T> ScanReviewMenu(
+    buttonLabel: String,
+    options: List<T>,
+    label: @Composable (T) -> String,
+    onSelect: (T) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(buttonLabel)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(label(option)) },
+                    onClick = {
+                        onSelect(option)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+/** Dropdown for the time of day a scanned food is logged under. Options match the Report's time buckets. */
+@Composable
+private fun TimeOfDayPicker(selected: Int, onSelect: (Int) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.food_scan_time_of_day))
+        Spacer(Modifier.width(8.dp))
+        Box {
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(timeBucketLabel(selected))
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                timeBucketStartHours.indices.forEach { index ->
+                    DropdownMenuItem(
+                        text = { Text(timeBucketLabel(index)) },
+                        onClick = {
+                            onSelect(index)
+                            expanded = false
+                        }
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

@@ -37,6 +37,7 @@ internal fun FoodReportScreen(
     onUndoRemove: () -> Unit,
     onEdit: (String, SampleFood, Int) -> Unit,
     onScanFood: () -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -58,7 +59,8 @@ internal fun FoodReportScreen(
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader(
             title = stringResource(R.string.food_report_title),
-            description = stringResource(R.string.food_report_description)
+            description = stringResource(R.string.food_report_description),
+            onBack = onBack
         )
         Column(
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
@@ -158,12 +160,6 @@ internal fun FoodReportScreen(
 }
 
 @Composable
-private fun foodEntryName(entry: FoodEntry): String = when {
-    entry.scanEstimate != null -> entry.scanEstimate.foodName
-    entry.manualFood != null -> stringResource(entry.manualFood.labelRes)
-    entry.defaultScanFood != null -> stringResource(
-        R.string.food_report_named_default, stringResource(entry.defaultScanFood.labelRes)
-    )
-    entry.captured -> stringResource(R.string.food_report_captured)
-    else -> stringResource(R.string.food_report_default)
-}
+private fun foodEntryName(entry: FoodEntry): String = entry.scanEstimate?.foodName ?: stringResource(
+    entry.labelRes()
+)

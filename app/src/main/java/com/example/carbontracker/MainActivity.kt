@@ -7,7 +7,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
@@ -36,22 +36,27 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -63,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carbontracker.ui.theme.CarbonTrackerTheme
 import java.math.BigDecimal
+import java.util.Calendar
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 
@@ -88,49 +94,61 @@ private enum class HomeTab(val label: String, val icon: Int) {
     Ranks("Ranks", R.drawable.ic_tab_ranks)
 }
 
-private enum class Screen { Home, FoodScan, FoodReport, LogTrip, Car }
+private enum class Screen { Home, FoodScan, Report, FoodReport, LogTrip, TripReview, Leaderboard, JeffFootprint, Achievements }
 
-private const val SAMPLE_FOOTPRINT_KG = 26
-private val carKgCo2ePerMile = BigDecimal("0.3")
+/** Food confirmed on [date], with the hour each item was logged. Items without a saved hour count as midday (or now, for today). */
+private fun foodLoggedOn(foodLog: FoodLogStore, date: Calendar): List<LoggedFood> {
+    val key = FoodLogStore.dayKey(date)
+    val isToday = key == FoodLogStore.dayKey(Calendar.getInstance())
+    val hours = foodLog.loggedHoursOn(key)
+    val fallbackHour = if (isToday) Calendar.getInstance().get(Calendar.HOUR_OF_DAY) else 12
+    return foodLog.entriesOn(key).map { entry ->
+        LoggedFood(entry.footprintTenthsKg, hours[entry.id] ?: fallbackHour, entry.labelRes(), entry)
+    }
+}
+
 private val distancePattern = Regex("[0-9]*[.,]?[0-9]*")
-
-private data class LeaderboardEntry(val name: String, val footprintTenthsKg: Int)
-
-private val sampleLeaderboard = listOf(
-    LeaderboardEntry("Jeff M.", 180),
-    LeaderboardEntry("Maya R.", 220),
-    LeaderboardEntry("You", SAMPLE_FOOTPRINT_KG * 10),
-    LeaderboardEntry("Sam T.", 270),
-    LeaderboardEntry("Ari L.", 300)
-)
 
 @Composable
 private fun HomeScreen() {
-    var selectedTab by rememberSaveable { mutableStateOf(HomeTab.Home) }
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
-    var defaultFoodIndex by rememberSaveable { mutableStateOf(-1) }
-    fun advanceDefaultFood() {
-        defaultFoodIndex = (defaultFoodIndex + 1) % DefaultScanFood.entries.size
-    }
-
-    fun openFoodScan() {
-        if (screen != Screen.FoodScan) advanceDefaultFood()
-        screen = Screen.FoodScan
-    }
-
+    var jeffProfileBackScreen by rememberSaveable { mutableStateOf(Screen.Home) }
+    var nextDemoScan by rememberSaveable { mutableStateOf(DemoScanFood.ProteinBar) }
+    var tabDemoScan by rememberSaveable { mutableStateOf<DemoScanFood?>(null) }
+    var transportMode by rememberSaveable { mutableStateOf(TransportMode.Car) }
     val context = LocalContext.current
+    val tripLog = remember(context) { TripLogStore(context) }
     val foodLog = remember(context) { FoodLogStore(context) }
+    val goalStore = remember(context) { WeeklyGoalStore(context) }
+    var weeklyGoal by remember(goalStore) { mutableStateOf(goalStore.load()) }
+    val incentiveStore = remember(context) { IncentiveStore(context) }
+    var todayTrips by remember(tripLog) { mutableStateOf(tripLog.tripsOn(Calendar.getInstance())) }
     var foodEntries by remember { mutableStateOf(foodLog.loadToday()) }
     var removedFoodEntry by remember { mutableStateOf(foodLog.removedToday()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        todayTrips = tripLog.tripsOn(Calendar.getInstance())
         foodEntries = foodLog.loadToday()
         removedFoodEntry = foodLog.removedToday()
     }
+    val footprintTenthsKg = reportFootprintTenthsKg(dailyUsage(foodEntries.sumOf { it.footprintTenthsKg }, todayTrips).total)
     val homeScrollState = rememberScrollState()
+    val incentives = remember(foodEntries, todayTrips, weeklyGoal) {
+        val today = Calendar.getInstance()
+        val underWeeklyGoal = weeklyGoal?.let { goal ->
+            val week = weeklyWithLoggedFood({ foodLoggedOn(foodLog, it) }, today, tripLog::tripsOn)
+            !WeeklyGoalProgress(reportFootprintTenthsKg(week.sumOf { it.kg.total }), goal).isOver
+        } ?: false
+        incentiveFacts(foodLog, tripLog, underWeeklyGoal, today)
+    }
+    val earnedBadges = remember(incentives) { incentiveStore.record(earnedBadges(incentives)) }
 
     BackHandler(enabled = screen != Screen.Home) {
-        if (screen == Screen.FoodScan || screen == Screen.FoodReport) selectedTab = HomeTab.Home
-        screen = if (screen == Screen.Car) Screen.LogTrip else Screen.Home
+        screen = when (screen) {
+            Screen.TripReview -> Screen.LogTrip
+            Screen.FoodReport -> Screen.Report
+            Screen.JeffFootprint -> jeffProfileBackScreen
+            else -> Screen.Home
+        }
     }
 
     Scaffold(
@@ -139,31 +157,79 @@ private fun HomeScreen() {
         bottomBar = {
             HomeBottomBar(
                 selectedTab = when (screen) {
-                    Screen.Home -> selectedTab
+                    Screen.Home -> HomeTab.Home
                     Screen.FoodScan -> HomeTab.Scan
-                    Screen.FoodReport -> HomeTab.Report
-                    Screen.LogTrip, Screen.Car -> HomeTab.Report
+                    Screen.Report, Screen.FoodReport -> HomeTab.Report
+                    Screen.Leaderboard, Screen.JeffFootprint -> HomeTab.Ranks
+                    Screen.LogTrip, Screen.TripReview, Screen.Achievements -> HomeTab.Home
                 },
                 onTabSelected = {
+                    todayTrips = tripLog.tripsOn(Calendar.getInstance())
                     foodEntries = foodLog.loadToday()
                     removedFoodEntry = foodLog.removedToday()
-                    when (it) {
-                        HomeTab.Scan -> openFoodScan()
-                        HomeTab.Report -> screen = Screen.FoodReport
-                        else -> screen = Screen.Home
+                    screen = when (it) {
+                        HomeTab.Scan -> {
+                            tabDemoScan = tabDemoScan?.next() ?: DemoScanFood.ProteinBar
+                            Screen.FoodScan
+                        }
+                        HomeTab.Report -> Screen.Report
+                        HomeTab.Ranks -> Screen.Leaderboard
+                        else -> Screen.Home
                     }
-                    selectedTab = it
                 }
             )
         }
     ) { innerPadding ->
         when (screen) {
             Screen.FoodScan -> {
-                FoodScanScreen(
-                    defaultFood = DefaultScanFood.entries[defaultFoodIndex.coerceAtLeast(0)],
-                    onNextDefault = ::advanceDefaultFood,
-                    onAddToReport = { entry -> foodEntries = foodLog.add(entry) },
-                    onViewReport = { screen = Screen.FoodReport },
+                key(tabDemoScan) {
+                    FoodScanScreen(
+                        previewFood = tabDemoScan ?: nextDemoScan,
+                        nextDemoScan = nextDemoScan,
+                        onDemoScan = { nextDemoScan = it.next() },
+                        onAddToReport = { entry, hour ->
+                            val day = FoodLogStore.dayKey(Calendar.getInstance())
+                            foodLog.add(entry, hour, day)
+                            foodEntries = foodLog.loadToday()
+                            day
+                        },
+                        onUndoAdd = { id, day ->
+                            foodLog.undoAdd(id, day)
+                            foodEntries = foodLog.loadToday()
+                        },
+                        onViewReport = { screen = Screen.FoodReport },
+                        modifier = Modifier.padding(innerPadding)
+                    )
+                }
+                return@Scaffold
+            }
+            Screen.Report -> {
+                ReportScreen(
+                    onFoodLog = { screen = Screen.FoodReport },
+                    loggedFoodOn = { date -> foodLoggedOn(foodLog, date) },
+                    tripsOn = tripLog::tripsOn,
+                    onRemoveFood = { date, id ->
+                        foodLog.remove(id, FoodLogStore.dayKey(date))
+                        foodEntries = foodLog.loadToday()
+                        removedFoodEntry = foodLog.removedToday()
+                    },
+                    onRemoveTrip = { date, id ->
+                        tripLog.remove(date, id)
+                        todayTrips = tripLog.tripsOn(Calendar.getInstance())
+                    },
+                    onEditFood = { date, id, food, servings ->
+                        foodLog.updateManual(id, food, servings, FoodLogStore.dayKey(date), allowScanned = true)
+                        foodEntries = foodLog.loadToday()
+                    },
+                    onEditTrip = { date, id, mode, miles ->
+                        tripLog.update(date, id, mode, miles)
+                        todayTrips = tripLog.tripsOn(Calendar.getInstance())
+                    },
+                    weeklyGoalTenthsKg = weeklyGoal,
+                    onWeeklyGoalChange = {
+                        goalStore.save(it)
+                        weeklyGoal = goalStore.load()
+                    },
                     modifier = Modifier.padding(innerPadding)
                 )
                 return@Scaffold
@@ -183,22 +249,62 @@ private fun HomeScreen() {
                     onEdit = { id, food, servings ->
                         foodEntries = foodLog.updateManual(id, food, servings)
                     },
-                    onScanFood = ::openFoodScan,
+                    onScanFood = { screen = Screen.FoodScan },
+                    onBack = { screen = Screen.Report },
+                    modifier = Modifier.padding(innerPadding)
+                )
+                return@Scaffold
+            }
+            Screen.Leaderboard -> {
+                LeaderboardScreen(
+                    footprintTenthsKg = footprintTenthsKg,
+                    onJeffClick = {
+                        jeffProfileBackScreen = Screen.Leaderboard
+                        screen = Screen.JeffFootprint
+                    },
+                    modifier = Modifier.padding(innerPadding)
+                )
+                return@Scaffold
+            }
+            Screen.JeffFootprint -> {
+                JeffFootprintScreen(
+                    onBack = { screen = jeffProfileBackScreen },
+                    onBackToRankings = { screen = Screen.Leaderboard },
+                    modifier = Modifier.padding(innerPadding)
+                )
+                return@Scaffold
+            }
+            Screen.Achievements -> {
+                AchievementsScreen(
+                    streak = incentives.streak,
+                    earned = earnedBadges,
+                    onBack = { screen = Screen.Home },
                     modifier = Modifier.padding(innerPadding)
                 )
                 return@Scaffold
             }
             Screen.LogTrip -> {
                 LogTripScreen(
-                    onCarClick = { screen = Screen.Car },
+                    onModeSelected = { mode ->
+                        transportMode = mode
+                        screen = Screen.TripReview
+                    },
+                    onBack = { screen = Screen.Home },
                     modifier = Modifier.padding(innerPadding)
                 )
                 return@Scaffold
             }
-            Screen.Car -> {
+            Screen.TripReview -> {
                 TripReviewScreen(
-                    transportMode = "Car",
-                    kgCo2ePerMile = carKgCo2ePerMile,
+                    initialMode = transportMode,
+                    onSave = { mode, miles ->
+                        if (screen == Screen.TripReview) {
+                            tripLog.add(mode, miles)
+                            todayTrips = tripLog.tripsOn(Calendar.getInstance())
+                            screen = Screen.Report
+                        }
+                    },
+                    onCancel = { screen = Screen.LogTrip },
                     modifier = Modifier.padding(innerPadding)
                 )
                 return@Scaffold
@@ -208,27 +314,35 @@ private fun HomeScreen() {
 
         BoxWithConstraints(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
             // Distribute surplus height across the card, buttons, and rows.
-            val extraHeight = (maxHeight - 630.dp).coerceAtLeast(0.dp) /
-                (sampleLeaderboard.size + 5)
+            val extraHeight = (maxHeight - 706.dp).coerceAtLeast(0.dp) /
+                (HOME_LEADERBOARD_SIZE + 6)
 
             Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(homeScrollState)
             ) {
                 HomeHeader()
                 FootprintSection(
-                    footprintKg = footprintLabel(
-                        SAMPLE_FOOTPRINT_KG * 10 + foodEntries.sumOf { it.footprintTenthsKg }
-                    ),
+                    footprintKg = footprintLabel(footprintTenthsKg),
                     extraHeight = extraHeight,
-                    onScanFood = ::openFoodScan,
+                    onScanFood = { screen = Screen.FoodScan },
                     onLogTrip = { screen = Screen.LogTrip },
                     modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp)
                 )
-                FriendsLeaderboard(
-                    footprintTenthsKg = SAMPLE_FOOTPRINT_KG * 10 + foodEntries.sumOf { it.footprintTenthsKg },
+                StreakCard(
+                    streak = incentives.streak,
+                    earnedCount = earnedBadges.size,
                     extraHeight = extraHeight,
-                    onJeffClick = {},
-                    onViewAllClick = {},
+                    onClick = { screen = Screen.Achievements },
+                    modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp)
+                )
+                FriendsLeaderboard(
+                    footprintTenthsKg = footprintTenthsKg,
+                    extraHeight = extraHeight,
+                    onJeffClick = {
+                        jeffProfileBackScreen = Screen.Home
+                        screen = Screen.JeffFootprint
+                    },
+                    onViewAllClick = { screen = Screen.Leaderboard },
                     modifier = Modifier.padding(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 4.dp)
                 )
             }
@@ -237,45 +351,42 @@ private fun HomeScreen() {
 }
 
 @Composable
-private fun TripReviewScreen(
-    transportMode: String,
-    kgCo2ePerMile: BigDecimal,
-    modifier: Modifier = Modifier
+internal fun TripReviewScreen(
+    initialMode: TransportMode,
+    onSave: (TransportMode, BigDecimal) -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+    initialDistance: BigDecimal? = null
 ) {
-    var distanceInput by rememberSaveable(transportMode) { mutableStateOf("") }
+    val editing = initialDistance != null
+    var transportMode by rememberSaveable(initialMode) { mutableStateOf(initialMode) }
+    var modeMenuExpanded by remember { mutableStateOf(false) }
+    var distanceInput by rememberSaveable(initialMode, initialDistance) {
+        mutableStateOf(initialDistance?.stripTrailingZeros()?.toPlainString().orEmpty())
+    }
     val distanceMiles = distanceInput.replace(',', '.').toBigDecimalOrNull()
-    val estimatedFootprint = distanceMiles?.multiply(kgCo2ePerMile)
-        ?.stripTrailingZeros()?.toPlainString() ?: "—"
+    val footprintKg = distanceMiles?.multiply(transportMode.kgCo2ePerMile)
+    val estimatedFootprint = footprintKg?.stripTrailingZeros()?.toPlainString() ?: "—"
+    val canLogTrip = distanceMiles != null && distanceMiles.signum() > 0 &&
+        footprintKg != null && footprintKg.toDouble().isFinite()
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            text = "CARBON TRACKER",
-            color = Color(0xFF17654F),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
+        ScreenHeader(
+            title = if (editing) stringResource(R.string.report_edit_trip) else "Review trip",
+            description = "Check your transport mode and distance.",
+            onBack = onCancel
         )
-        Text(
-            text = "Review trip",
-            color = Color(0xFF142822),
-            fontSize = 28.sp,
-            lineHeight = 34.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "Check your transport mode and distance.",
-            color = Color(0xFF435E53),
-            fontSize = 13.sp
-        )
-
+        Column(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
         Card(
-            modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White)
         ) {
@@ -288,12 +399,34 @@ private fun TripReviewScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Transport mode", color = Color(0xFF435E53), fontSize = 14.sp)
-                    Text(
-                        text = transportMode,
-                        color = Color(0xFF142822),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    if (editing) {
+                        Box {
+                            OutlinedButton(onClick = { modeMenuExpanded = true }) {
+                                Text("${transportMode.label} ▾")
+                            }
+                            DropdownMenu(
+                                expanded = modeMenuExpanded,
+                                onDismissRequest = { modeMenuExpanded = false }
+                            ) {
+                                TransportMode.entries.forEach { mode ->
+                                    DropdownMenuItem(
+                                        text = { Text(mode.label) },
+                                        onClick = {
+                                            transportMode = mode
+                                            modeMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = transportMode.label,
+                            color = Color(0xFF142822),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
                 OutlinedTextField(
                     value = distanceInput,
@@ -332,45 +465,57 @@ private fun TripReviewScreen(
                 )
             }
         }
+        Button(
+            onClick = {
+                if (canLogTrip) {
+                    onSave(transportMode, distanceMiles)
+                }
+            },
+            enabled = canLogTrip,
+            modifier = Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 48.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF17654F))
+        ) {
+            Text(if (editing) stringResource(R.string.food_edit_save) else "Log trip", fontWeight = FontWeight.Bold)
+        }
+        Button(
+            onClick = onCancel,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFFDBECE2),
+                contentColor = Color(0xFF17654F)
+            )
+        ) {
+            Text(if (editing) stringResource(R.string.food_edit_cancel) else "Change transport mode", fontWeight = FontWeight.Bold)
+        }
+        }
     }
 }
 
 @Composable
-private fun LogTripScreen(onCarClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(
-            text = "CARBON TRACKER",
-            color = Color(0xFF17654F),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "Log a trip",
-            color = Color(0xFF142822),
-            fontSize = 28.sp,
-            lineHeight = 34.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "Choose how you travelled.",
-            color = Color(0xFF435E53),
-            fontSize = 13.sp
-        )
+private fun LogTripScreen(
+    onModeSelected: (TransportMode) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier.verticalScroll(rememberScrollState())) {
+        ScreenHeader(title = "Log a trip", description = "Choose how you travelled.", onBack = onBack)
+        Column(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
         Text(
             text = "Transport mode",
-            modifier = Modifier.padding(top = 20.dp),
+            modifier = Modifier.padding(top = 4.dp),
             fontSize = 18.sp,
             lineHeight = 23.sp,
             fontWeight = FontWeight.Bold
         )
-        TransportModeButton(label = "Car", onClick = onCarClick)
-        TransportModeButton(label = "Walk", onClick = {})
-        TransportModeButton(label = "Bus", onClick = {})
-        TransportModeButton(label = "Bike", onClick = {})
-        TransportModeButton(label = "Train", onClick = {})
+        TransportMode.entries.forEach { mode ->
+            TransportModeButton(label = mode.label, onClick = { onModeSelected(mode) })
+        }
+        }
     }
 }
 
@@ -424,42 +569,13 @@ private fun FriendsLeaderboard(
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            sampleLeaderboard.map {
-                if (it.name == "You") it.copy(footprintTenthsKg = footprintTenthsKg) else it
-            }.sortedBy { it.footprintTenthsKg }.forEachIndexed { index, entry ->
-                val isJeff = entry.name == "Jeff M."
-                val rowModifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(if (entry.name == "You") paleGreen else Color.White)
-
-                Row(
-                    modifier = rowModifier
-                        .then(if (isJeff) Modifier.clickable(role = Role.Button, onClick = onJeffClick) else Modifier)
-                        .heightIn(min = 40.dp + extraHeight)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            homeLeaderboard(rankedLeaderboard(footprintTenthsKg)).forEach { ranked ->
+                val isJeff = ranked.entry.name == JEFF_LEADERBOARD_NAME
+                LeaderboardRow(
+                    ranked = ranked,
+                    minHeight = 40.dp + extraHeight,
+                    onClick = if (isJeff) onJeffClick else null
                 ) {
-                    Text(
-                        text = (index + 1).toString().padStart(2, '0'),
-                        modifier = Modifier.width(36.dp),
-                        color = green,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = entry.name,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        color = darkGreen,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${footprintLabel(entry.footprintTenthsKg)} kg CO₂e",
-                        color = Color(0xFF435E53),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
                     Box(
                         modifier = Modifier.width(40.dp),
                         contentAlignment = Alignment.CenterEnd
@@ -624,17 +740,37 @@ fun HomeHeader(modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun ScreenHeader(title: String, description: String, modifier: Modifier = Modifier) {
+internal fun ScreenHeader(
+    title: String,
+    description: String,
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null
+) {
     Column(
         modifier = modifier.padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            text = "CARBON TRACKER",
-            color = Color(0xFF17654F),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.offset(x = (-12).dp).size(40.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_back),
+                        contentDescription = stringResource(R.string.navigate_back),
+                        tint = Color(0xFF17654F)
+                    )
+                }
+            }
+            Text(
+                text = "CARBON TRACKER",
+                modifier = if (onBack != null) Modifier.offset(x = (-8).dp) else Modifier,
+                color = Color(0xFF17654F),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
         Text(
             text = title,
             color = Color(0xFF142822),

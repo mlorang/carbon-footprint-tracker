@@ -27,6 +27,7 @@ internal fun FoodPhotoReview(
     onConfirm: (ScanEstimate) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    beforeConfirm: @Composable () -> Unit = {},
     api: FoodScanApi = remember {
         FoodScanApi(BuildConfig.LOGMEAL_API_TOKEN, BuildConfig.CLIMATIQ_API_KEY)
     }
@@ -83,7 +84,7 @@ internal fun FoodPhotoReview(
     }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenHeader(stringResource(R.string.food_scan_review), stringResource(R.string.food_photo_review_description))
+        ScreenHeader(stringResource(R.string.food_scan_review), stringResource(R.string.food_photo_review_description), onBack = onCancel)
         Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Image(photo.asImageBitmap(), stringResource(R.string.food_scan_captured_photo),
                 Modifier.fillMaxWidth().height(180.dp))
@@ -156,6 +157,7 @@ internal fun FoodPhotoReview(
                     Text(stringResource(R.string.food_photo_result, String.format(Locale.US, "%.3f", result.co2eKg)))
                     Text(stringResource(R.string.food_photo_estimate_notice))
                     if (result.notices.isNotBlank()) Text(result.notices)
+                    beforeConfirm()
                     Button(onClick = { if (!submitted) { submitted = true; onConfirm(result) } },
                         enabled = !busy && !submitted, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.food_scan_add_to_report))
